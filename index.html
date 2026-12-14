@@ -252,6 +252,7 @@ const FIREBASE_CONFIG={
 };
 /* ================================================================================================ */
 const CLOUD=!!FIREBASE_CONFIG;
+const OWNER_EMAIL='michaelmor789@gmail.com'; // המנהל הראשי: מקבל אוטומטית את התפקיד super
 let fbReady=false,auth=null,db=null,cloudList=[];
 
 SEED.push({id:'s14',title:'מחאת הורים על הסעות לבתי ספר',cat:'חינוך',lat:32.1663,lng:34.8436,place:'כיכר העירייה, הרצליה',date:dayOff(3),time:'17:00',org:'הורים הרצליה',desc:'עצרת מול העירייה. ממתינה לאישור מנהלים.',going:0,owner:'d3',verified:false,reports:0,dur:2,confirms:[],rad:200});
@@ -540,7 +541,12 @@ async function initCloud(){
       if(unsubUser){unsubUser();unsubUser=null}
       if(!u){store.user=null;setAcct();refresh();return}
       const ref=db.collection('users').doc(u.uid);
-      try{if(!(await ref.get()).exists)await ref.set({name:u.displayName||'משתמש/ת',email:u.email||'',role:'user',requested:false,about:'',createdAt:TS()})}catch(e){toast(fbErr(e))}
+      const owner=u.emailVerified&&(u.email||'').toLowerCase()===OWNER_EMAIL;
+      try{
+        const d=await ref.get();
+        if(!d.exists)await ref.set({name:u.displayName||'משתמש/ת',email:u.email||'',role:owner?'super':'user',requested:false,about:'',createdAt:TS()});
+        else if(owner&&d.data().role!=='super')await ref.update({role:'super'});
+      }catch(e){toast(fbErr(e))}
       unsubUser=ref.onSnapshot(d=>{
         const x=d.data()||{},was=store.user?.role;
         store.user={id:u.uid,name:x.name||u.displayName||'משתמש/ת',email:u.email||'',role:x.role||'user',requested:!!x.requested,about:x.about||''};

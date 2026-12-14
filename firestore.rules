@@ -8,7 +8,7 @@ rules_version = '2';
 //   manager – מנהל מאושר: פותח הפגנות, מאשר הפגנות של אחרים, מאשר מנהלים חדשים
 //   general – מנהל כללי: כמו מנהל, האישור שלו מאמת הפגנה מיד, יכול להסיר מנהלים
 //   super   – מנהל ראשי: הכל, כולל מינוי והסרה של מנהלים כלליים.
-//             את התפקיד הזה מגדירים ידנית ב-Firebase Console (אי אפשר לקבל אותו מהאתר).
+//             ניתן אוטומטית רק לחשבון Google המאומת michaelmor789@gmail.com (ראו isOwner).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -21,6 +21,12 @@ service cloud.firestore {
     function isMgr() { return signedIn() && myRole() in ['manager', 'general', 'super']; }
     function isGen() { return signedIn() && myRole() in ['general', 'super']; }
     function isSuper() { return signedIn() && myRole() == 'super'; }
+    // המנהל הראשי של האתר, מזוהה לפי המייל המאומת שלו ב-Google.
+    function isOwner() {
+      return signedIn()
+        && request.auth.token.email == 'michaelmor789@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
 
     function contentKeys() {
       return ['title', 'cat', 'date', 'time', 'dur', 'rad', 'place', 'desc', 'org', 'lat', 'lng'];
@@ -51,9 +57,14 @@ service cloud.firestore {
       // כניסה ראשונה: נוצר תמיד כמשתמש רגיל.
       allow create: if signedIn() && u == uid()
         && request.resource.data.keys().hasOnly(['name', 'email', 'role', 'requested', 'about', 'createdAt'])
-        && request.resource.data.role == 'user'
+        && (request.resource.data.role == 'user' || (request.resource.data.role == 'super' && isOwner()))
         && request.resource.data.requested == false
         && request.resource.data.createdAt == request.time;
+
+      // המנהל הראשי מקבל את התפקיד שלו גם אם המסמך כבר קיים.
+      allow update: if u == uid() && isOwner()
+        && onlyChanged(['role'])
+        && request.resource.data.role == 'super';
 
       // המשתמש עצמו: שם, בקשה להיות מנהל, זמן יצירת הפגנה אחרונה. לא יכול לשנות לעצמו תפקיד.
       allow update: if signedIn() && u == uid()
