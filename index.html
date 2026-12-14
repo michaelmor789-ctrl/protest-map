@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>מפת הפגנות</title>
-<meta name="claude:search" content="Hebrew right-to-left web app showing protests on a full-screen map of Israel, centred on the visitor's location with nearby protests highlighted. A bottom search bar filters protests, a side button slides up a sheet listing every open protest with its organiser, and an account button lets verified users open and edit protests. Opens on a satellite view with a toggle to a street map. Looks like a modern mobile map app with translucent red circles sized to each protest's radius and a dark glass dock.">
+<meta name="claude:search" content="Hebrew right-to-left web app showing protests on a full-screen map of Israel, centred on the visitor's location with nearby protests highlighted. A bottom search bar filters protests, a side button slides up a sheet listing every open protest with its organiser, and an account button lets verified users open and edit protests. Opens on a clean street map with a toggle to satellite view. Looks like a modern mobile map app with translucent red circles sized to each protest's radius and a dark glass dock.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap">
@@ -58,7 +58,7 @@ body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;fi
     </button>
   </div>
 
-  <button class="round" id="layers" type="button" aria-label="מעבר למפה רגילה">
+  <button class="round" id="layers" type="button" aria-label="מעבר למפת לוויין">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
   </button>
   <button class="round" id="locate" type="button" aria-label="חזרה למיקום שלי">
@@ -276,13 +276,12 @@ const GOOGLE_KEY='';
 const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
 let sat=L.layerGroup([
   L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}),
-  L.tileLayer(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}),
-  L.tileLayer(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,opacity:.7})
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20})
 ]);
-let street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
-let mode='sat';
+let street=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'});
+let mode='street';
 const tiles={on:(ev,fn)=>{sat.eachLayer(l=>l.on(ev,fn));street.on(ev,fn)}};
-sat.addTo(map);
+street.addTo(map);
 $('#layers').onclick=()=>{
   if(mode==='sat'){map.removeLayer(sat);street.addTo(map);mode='street'}
   else{map.removeLayer(street);sat.addTo(map);mode='sat'}
