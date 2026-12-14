@@ -104,13 +104,19 @@ body.sheet-open #scrim{opacity:1;pointer-events:auto}
 #sheet{position:fixed;inset-inline:0;bottom:0;top:9vh;z-index:950;background:var(--card);border-radius:24px 24px 0 0;transform:translateY(105%);transition:transform .5s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.3);max-width:860px;margin-inline:auto}
 body.sheet-open #sheet{transform:none}
 .grab{width:44px;height:5px;border-radius:9px;background:var(--line);margin:10px auto 0;border:0;padding:0}
-.sh{padding:10px 18px 0;display:flex;align-items:center;gap:10px}
-.sh h2{margin:0;font-size:26px;font-weight:800;line-height:1.1;flex:1}
-.close{width:44px;height:44px;border-radius:50%;border:0;background:var(--bg);font-size:22px}
-.chips{display:flex;gap:8px;padding:12px 18px;overflow-x:auto;flex:none}
-.chips button{flex:none;border:1px solid var(--line);background:none;border-radius:99px;padding:8px 14px;min-height:40px}
+.sh{padding:8px 18px 0;display:flex;align-items:center;gap:12px}
+.sh h2{margin:0;font-size:22px;font-weight:800;line-height:1.15;flex:1;display:flex;align-items:center;gap:10px}
+.sh h2 .n{font-size:14px;font-weight:700;background:var(--red);color:#fff;border-radius:99px;padding:2px 10px;line-height:1.5}
+.sh h2 small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
+.close{width:40px;height:40px;border-radius:50%;border:0;background:var(--bg);font-size:20px;flex:none}
+.chips{display:flex;gap:6px;padding:12px 18px 10px;overflow-x:auto;flex:none;scrollbar-width:none;border-bottom:1px solid var(--line)}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 12px;min-height:36px;font-size:14px;display:flex;align-items:center;gap:6px}
+.chips button i{font-style:normal;font-size:12px;color:var(--mute);background:var(--bg);border-radius:99px;padding:0 7px;min-width:20px;text-align:center}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
-#list{list-style:none;margin:0;padding:0 14px 30px;overflow:auto;flex:1;display:grid;gap:10px;align-content:start}
+.chips button[aria-pressed=true] i{background:rgba(255,255,255,.18);color:inherit}
+.chips button:disabled{opacity:.45}
+#list{list-style:none;margin:0;padding:12px 14px 30px;overflow:auto;flex:1;display:grid;gap:10px;align-content:start}
 .pc{display:grid;grid-template-columns:minmax(0,1fr) 108px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card)}
 .pc .main{padding:14px;display:grid;gap:6px}
 .pc h3{margin:0;font-size:18px;line-height:1.25}
@@ -126,7 +132,11 @@ body.sheet-open #sheet{transform:none}
 .side b{font-size:14px;line-height:1.25}
 .side small{font-size:13px;color:var(--mute)}
 .side .ver{color:var(--me);font-weight:700}
-.empty{padding:30px;text-align:center;color:var(--mute)}
+.empty{padding:48px 24px;text-align:center;color:var(--mute);display:grid;justify-items:center;gap:10px}
+.empty svg{width:72px;height:72px;color:var(--red);opacity:.85}
+.empty b{font-size:18px;color:var(--ink)}
+.empty p{margin:0;max-width:30ch;font-size:15px}
+.empty .btn{margin-top:6px}
 </style>
 <div id="scrim"></div>
 <section id="sheet" aria-label="כל ההפגנות" aria-hidden="true">
@@ -495,10 +505,17 @@ function listData(){
   if(filter==='live')l=l.filter(p=>statusOf(p)==='live');
   return l;
 }
+const EMPTY_ICON='<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M32 58s18-17 18-31a18 18 0 1 0-36 0c0 14 18 31 18 31z"/><circle cx="32" cy="27" r="6"/></svg>';
 function renderSheet(){
-  $('#chips').innerHTML=FILTERS.map(([k,n])=>`<button type="button" data-filter="${k}" aria-pressed="${filter===k}">${n}</button>`).join('');
-  const l=listData();
-  $('#sheetTitle').textContent=`הפגנות פתוחות (${l.length})`;
+  const prev=filter;
+  const counts={};FILTERS.forEach(([k])=>{filter=k;counts[k]=listData().length});filter=prev;
+  $('#chips').innerHTML=FILTERS.map(([k,n])=>`<button type="button" data-filter="${k}" aria-pressed="${filter===k}" ${k==='near'&&!me?'disabled':''}>${n}<i>${counts[k]}</i></button>`).join('');
+  const l=listData(),total=counts.all;
+  $('#sheetTitle').innerHTML=`<span>הפגנות פתוחות<small>${total?`${total} הפגנות בכל הארץ${counts.live?` · ${counts.live} מתקיימות עכשיו`:''}`:'מתעדכן בזמן אמת'}</small></span>${total?`<span class="n">${total}</span>`:''}`;
+  const fname=(FILTERS.find(([k])=>k===filter)||[])[1]||'';
+  const empty=total
+    ?`<li class="empty">${EMPTY_ICON}<b>אין הפגנות בסינון "${esc(fname)}"</b><p>יש ${total} הפגנות פתוחות בסינונים אחרים.</p><button class="btn ghost" type="button" data-filter="all">הצגת כל ההפגנות</button></li>`
+    :`<li class="empty">${EMPTY_ICON}<b>עדיין אין הפגנות פתוחות</b><p>ברגע שתיפתח הפגנה היא תופיע כאן ועל המפה, בלי צורך לרענן.</p>${isMgr()?'<button class="btn" type="button" id="emptyNew">+ פתיחת הפגנה</button>':''}</li>`;
   $('#list').innerHTML=l.length?l.map(p=>{const st=statusOf(p);return`<li class="pc">
     <div class="main">
       <div><span class="tag ${st==='live'?'live':''}">${esc(when(p))}</span>${p.verified?'':` <span class="tag pend">ממתינה לאימות ${(p.confirms||[]).length}/${CONFIRMS_NEEDED}</span>`}</div>
@@ -508,12 +525,13 @@ function renderSheet(){
       <div class="acts"><button type="button" data-act="fly" data-id="${esc(p.id)}">הצג במפה</button>${actsHtml(p).replace('<div class="acts">','').replace(/<\/div>$/,'')}</div>
     </div>
     <aside class="side"><div class="av" style="background:${color(p.org)}">${esc(initials(p.org))}</div><b>${esc(p.org)}</b><small>${p.owner===store.user?.id?'ההפגנה שלך':'יוצר/ת ההפגנה'}</small>${p.verified?'<small class="ver">✓ מאומת/ת</small>':'<small>ממתינה לאימות</small>'}</aside>
-  </li>`}).join(''):'<li class="empty">אין הפגנות שמתאימות לסינון</li>';
+  </li>`}).join(''):empty;
+  const en=$('#emptyNew');if(en)en.onclick=()=>{closeSheet();showForm()};
 }
 function openSheet(){renderSheet();document.body.classList.add('sheet-open');$('#sheet').setAttribute('aria-hidden','false');setTimeout(()=>$('#closeSheet').focus(),350)}
 function closeSheet(){document.body.classList.remove('sheet-open');$('#sheet').setAttribute('aria-hidden','true')}
 $('#listBtn').onclick=openSheet;$('#closeSheet').onclick=closeSheet;$('#grab').onclick=closeSheet;$('#scrim').onclick=closeSheet;
-$('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(b){filter=b.dataset.filter;renderSheet()}});
+$('#sheet').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(b&&!b.disabled){filter=b.dataset.filter;renderSheet()}});
 let ty=null;
 $('#sheet').addEventListener('touchstart',e=>{if(e.target.closest('#list')&&$('#list').scrollTop>0)return;ty=e.touches[0].clientY},{passive:true});
 $('#sheet').addEventListener('touchend',e=>{if(ty!=null&&e.changedTouches[0].clientY-ty>90)closeSheet();ty=null});
