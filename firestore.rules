@@ -2,11 +2,26 @@ rules_version = '2';
 
 // חוקי אבטחה למפת ההפגנות.
 // להדביק ב-Firebase Console ← Firestore Database ← Rules ← Publish.
+//
+// תפקידים (שדה role במסמך users/{uid}):
+//   user    – משתמש רגיל: צפייה, "אני מגיע/ה", דיווח, בקשה להיות מנהל
+//   manager – מנהל מאושר: פותח הפגנות, מאשר הפגנות של אחרים, מאשר מנהלים חדשים
+//   general – מנהל כללי: כמו מנהל, האישור שלו מאמת הפגנה מיד, יכול להסיר מנהלים
+//   super   – מנהל ראשי: הכל, כולל מינוי והסרה של מנהלים כלליים.
+//             את התפקיד הזה מגדירים ידנית ב-Firebase Console (אי אפשר לקבל אותו מהאתר).
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
+    function userPath(id) { return /databases/$(database)/documents/users/$(id); }
+    function myRole() {
+      return exists(userPath(uid())) ? get(userPath(uid())).data.role : 'user';
+    }
+    function isMgr() { return signedIn() && myRole() in ['manager', 'general', 'super']; }
+    function isGen() { return signedIn() && myRole() in ['general', 'super']; }
+    function isSuper() { return signedIn() && myRole() == 'super'; }
+
     function contentKeys() {
       return ['title', 'cat', 'date', 'time', 'dur', 'rad', 'place', 'desc', 'org', 'lat', 'lng'];
     }
@@ -26,42 +41,92 @@ service cloud.firestore {
     function onlyChanged(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
-    function userDoc() { return /databases/$(database)/documents/users/$(uid()); }
-    function protestDoc(pid) { return /databases/$(database)/documents/protests/$(pid); }
+    function protestPath(pid) { return /databases/$(database)/documents/protests/$(pid); }
 
+    // ---------- משתמשים ----------
+    match /users/{u} {
+      // כל משתמש רואה את עצמו. מנהלים רואים את כולם (כדי לאשר בקשות).
+      allow read: if signedIn() && (u == uid() || isMgr());
+
+      // כניסה ראשונה: נוצר תמיד כמשתמש רגיל.
+      allow create: if signedIn() && u == uid()
+        && request.resource.data.keys().hasOnly(['name', 'email', 'role', 'requested', 'about', 'createdAt'])
+        && request.resource.data.role == 'user'
+        && request.resource.data.requested == false
+        && request.resource.data.createdAt == request.time;
+
+      // המשתמש עצמו: שם, בקשה להיות מנהל, זמן יצירת הפגנה אחרונה. לא יכול לשנות לעצמו תפקיד.
+      allow update: if signedIn() && u == uid()
+        && onlyChanged(['name', 'requested', 'requestedAt', 'about', 'lastCreate'])
+        && request.resource.data.requested is bool
+        && request.resource.data.get('about', '') is string
+        && request.resource.data.get('about', '').size() <= 200
+        && (request.resource.data.get('lastCreate', null) == resource.data.get('lastCreate', null)
+            || request.resource.data.lastCreate == request.time);
+
+      // כל מנהל מאושר: אישור או דחייה של בקשה להיות מנהל.
+      allow update: if isMgr() && u != uid()
+        && resource.data.role == 'user'
+        && resource.data.requested == true
+        && onlyChanged(['role', 'requested', 'approvedBy', 'approvedAt'])
+        && request.resource.data.requested == false
+        && (
+          (request.resource.data.role == 'manager'
+            && request.resource.data.approvedBy == uid()
+            && request.resource.data.approvedAt == request.time)
+          || request.resource.data.role == 'user'
+        );
+
+      // מנהל כללי: הסרת הרשאה ממנהל רגיל.
+      allow update: if isGen() && u != uid()
+        && resource.data.role == 'manager'
+        && onlyChanged(['role'])
+        && request.resource.data.role == 'user';
+
+      // מנהל ראשי: קידום, הורדה והסרה של מנהלים ומנהלים כלליים.
+      allow update: if isSuper() && u != uid()
+        && resource.data.role != 'super'
+        && onlyChanged(['role'])
+        && request.resource.data.role in ['user', 'manager', 'general'];
+    }
+
+    // ---------- הפגנות ----------
     match /protests/{pid} {
       allow read: if true;
 
-      // יצירה: רק משתמש מחובר, תוכן תקין, תמיד מתחילה כ"ממתינה לאימות",
-      // ולכל היותר הפגנה חדשה אחת בשעה לכל משתמש.
-      allow create: if signedIn()
+      // רק מנהל מאושר פותח הפגנה. של מנהל כללי מאומתת מיד, של מנהל רגיל ממתינה.
+      // לכל היותר הפגנה חדשה אחת ב-10 דקות לכל מנהל.
+      allow create: if isMgr()
         && request.resource.data.keys().hasOnly(contentKeys().concat(['owner', 'verified', 'confirms', 'goingCount', 'reportCount', 'createdAt']))
         && request.resource.data.keys().hasAll(contentKeys())
         && validContent(request.resource.data)
         && request.resource.data.owner == uid()
-        && request.resource.data.verified == false
+        && request.resource.data.verified == isGen()
         && request.resource.data.confirms == []
         && request.resource.data.goingCount == 0
         && request.resource.data.reportCount == 0
         && request.resource.data.createdAt == request.time
-        && getAfter(userDoc()).data.lastCreate == request.time
-        && (!exists(userDoc()) || get(userDoc()).data.lastCreate < request.time - duration.value(1, 'h'));
+        && getAfter(userPath(uid())).data.lastCreate == request.time
+        && (get(userPath(uid())).data.get('lastCreate', null) == null
+            || get(userPath(uid())).data.lastCreate < request.time - duration.value(10, 'm'));
 
-      // עריכה: רק היוצר, ורק שדות התוכן.
-      allow update: if signedIn()
+      // עריכה: היוצר (כל עוד הוא מנהל), רק שדות התוכן.
+      allow update: if isMgr()
         && resource.data.owner == uid()
         && onlyChanged(contentKeys())
         && validContent(request.resource.data);
 
-      // אישור "זו הפגנה אמיתית": משתמש אחר, פעם אחת, ואחרי 3 אישורים היא מאומתת.
-      allow update: if signedIn()
+      // אישור הפגנה: מנהל אחר, פעם אחת. מאומתת אחרי 2 אישורים או אישור אחד של מנהל כללי.
+      allow update: if isMgr()
         && resource.data.owner != uid()
         && onlyChanged(['confirms', 'verified'])
         && !(uid() in resource.data.confirms)
         && request.resource.data.confirms == resource.data.confirms.concat([uid()])
-        && request.resource.data.verified == (request.resource.data.confirms.size() >= 3);
+        && request.resource.data.verified == (resource.data.verified
+              || request.resource.data.confirms.size() >= 2
+              || isGen());
 
-      // "אני מגיע/ה": המונה משתנה ב-1 רק יחד עם מסמך ההגעה של המשתמש.
+      // "אני מגיע/ה": כל משתמש מחובר. המונה משתנה ב-1 רק יחד עם מסמך ההגעה שלו.
       allow update: if signedIn()
         && onlyChanged(['goingCount'])
         && (
@@ -74,39 +139,32 @@ service cloud.firestore {
             && !existsAfter(/databases/$(database)/documents/protests/$(pid)/going/$(uid())))
         );
 
-      // דיווח: פעם אחת לכל משתמש.
+      // דיווח: כל משתמש מחובר, פעם אחת.
       allow update: if signedIn()
         && onlyChanged(['reportCount'])
         && request.resource.data.reportCount == resource.data.reportCount + 1
         && !exists(/databases/$(database)/documents/protests/$(pid)/reports/$(uid()))
         && existsAfter(/databases/$(database)/documents/protests/$(pid)/reports/$(uid()));
 
-      allow delete: if signedIn() && resource.data.owner == uid();
+      // מחיקה: היוצר, או מנהל כללי / ראשי.
+      allow delete: if signedIn() && (resource.data.owner == uid() || isGen());
 
-      // מי מגיע: כל משתמש רואה רק את עצמו. אף אחד לא יכול לראות רשימת משתתפים.
+      // מי מגיע: כל משתמש רואה רק את עצמו.
       match /going/{u} {
         allow read: if signedIn() && u == uid();
         allow create: if signedIn() && u == uid()
           && request.resource.data.keys().hasOnly(['at'])
-          && getAfter(protestDoc(pid)).data.goingCount == get(protestDoc(pid)).data.goingCount + 1;
+          && getAfter(protestPath(pid)).data.goingCount == get(protestPath(pid)).data.goingCount + 1;
         allow delete: if signedIn() && u == uid()
-          && getAfter(protestDoc(pid)).data.goingCount == get(protestDoc(pid)).data.goingCount - 1;
+          && getAfter(protestPath(pid)).data.goingCount == get(protestPath(pid)).data.goingCount - 1;
       }
 
       match /reports/{u} {
-        allow read: if false;
+        allow read: if isGen();
         allow create: if signedIn() && u == uid()
           && request.resource.data.keys().hasOnly(['at'])
-          && getAfter(protestDoc(pid)).data.reportCount == get(protestDoc(pid)).data.reportCount + 1;
+          && getAfter(protestPath(pid)).data.reportCount == get(protestPath(pid)).data.reportCount + 1;
       }
-    }
-
-    // שעת היצירה האחרונה של כל משתמש, להגבלת קצב.
-    match /users/{u} {
-      allow read: if signedIn() && u == uid();
-      allow create, update: if signedIn() && u == uid()
-        && request.resource.data.keys().hasOnly(['lastCreate'])
-        && request.resource.data.lastCreate == request.time;
     }
   }
 }

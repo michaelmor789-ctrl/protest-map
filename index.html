@@ -182,6 +182,11 @@ body.picking #map{cursor:crosshair}
 .pin.pending{background:#8a8f98;border-style:dashed}
 .tag.pend{background:light-dark(#eceef2,#2a2e38);color:var(--mute)}
 .err .btn{display:inline-flex;align-items:center}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px}
+.tab{flex:none;border:1px solid var(--line);background:none;border-radius:99px;padding:8px 14px;min-height:40px;font-size:14px}
+.tab[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.box{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);margin-top:12px;font-size:15px}
+.mine button.ok{background:var(--red);color:#fff}
 .gbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;margin-top:14px}
 .gbtn svg{flex:none;background:#fff;border-radius:50%}
 .pinw.live::after{content:"";position:absolute;left:-6px;top:-6px;width:42px;height:42px;border-radius:50%;border:3px solid var(--red);animation:ring 1.6s infinite}
@@ -212,7 +217,7 @@ const startOf=p=>{const[y,m,d]=p.date.split('-').map(Number);const[h,mi]=p.time.
 const KEY='protestmap.v1';
 const NEAR_KM=10;
 const CONFLICT_KM=10;   // רדיוס שבו אסור שתי הפגנות חופפות בזמן
-const CONFIRMS_NEEDED=3;// אישורים ממשתמשים אחרים כדי שהפגנה של חשבון חדש תאומת
+const CONFIRMS_NEEDED=2;// אישורים של מנהלים אחרים כדי שהפגנה תאומת (או אישור אחד של מנהל כללי)
 const DEFAULT_LOC=[32.0853,34.7818];
 const CATS=['דיור ויוקר המחיה','סביבה','חינוך','בריאות','תחבורה','עבודה ותעסוקה','קהילה ושכונה','אחר'];
 const COLORS=['#e5322d','#1769ff','#0a8f5a','#b35c00','#7a3cff','#c2185b','#00838f'];
@@ -241,11 +246,23 @@ const FIREBASE_CONFIG=null;
 const CLOUD=!!FIREBASE_CONFIG;
 let fbReady=false,auth=null,db=null,cloudList=[];
 
-let store={user:null,mine:[],going:{},reported:{}};
+SEED.push({id:'s14',title:'מחאת הורים על הסעות לבתי ספר',cat:'חינוך',lat:32.1663,lng:34.8436,place:'כיכר העירייה, הרצליה',date:dayOff(3),time:'17:00',org:'הורים הרצליה',desc:'עצרת מול העירייה. ממתינה לאישור מנהלים.',going:0,owner:'d3',verified:false,reports:0,dur:2,confirms:[],rad:200});
+const DEMO_USERS=[
+  {id:'d1',name:'דנה כהן',email:'dana@example.com',role:'user',requested:true,about:'מארגנת מחאות שוכרים בתל אביב'},
+  {id:'d2',name:'יוסי לוי',email:'yossi@example.com',role:'user',requested:true,about:'יו״ר ועד שכונת נווה שאנן, חיפה'},
+  {id:'d3',name:'רוני אברהם',email:'roni@example.com',role:'manager',requested:false,about:''},
+  {id:'d4',name:'מאיה ש.',email:'maya@example.com',role:'general',requested:false,about:''}
+];
+let store={user:null,mine:[],going:{},reported:{},users:null};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s)store={...store,...s}}catch(e){}
 if(CLOUD)store.user=null;
+if(!store.users)store.users=DEMO_USERS.map(u=>({...u}));
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(CLOUD?{...store,user:null,mine:[]}:store))}catch(e){}};
 const all=()=>CLOUD?cloudList:[...SEED,...store.mine];
+const ROLE_NAMES={user:'משתמש/ת',manager:'מנהל/ת',general:'מנהל/ת כללי/ת',super:'מנהל/ת ראשי/ת'};
+const isMgr=()=>['manager','general','super'].includes(store.user?.role);
+const isGen=()=>['general','super'].includes(store.user?.role);
+const isSuper=()=>store.user?.role==='super';
 
 const endOf=p=>new Date(startOf(p).getTime()+(+p.dur||2)*36e5);
 function statusOf(p){
@@ -259,8 +276,7 @@ function findConflict(d){
   const s=startOf(d),e=endOf(d);
   return open().find(p=>p.id!==d.id&&p.verified&&startOf(p)<e&&s<endOf(p)&&dist([d.lat,d.lng],[p.lat,p.lng])<=CONFLICT_KM*1000);
 }
-const trusted=u=>!CLOUD&&store.mine.some(p=>p.owner===u.id&&p.verified);
-const open=()=>all().filter(p=>statusOf(p)!=='ended'&&!(p.reports>=3)).sort((a,b)=>startOf(a)-startOf(b));
+const open=()=>all().filter(p=>statusOf(p)!=='ended'&&!(p.reports>=3)&&(p.verified||isMgr()||p.owner===store.user?.id)).sort((a,b)=>startOf(a)-startOf(b));
 const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
 function when(p){
   if(statusOf(p)==='live')return'מתקיימת עכשיו';
@@ -367,8 +383,8 @@ function popupHtml(p){
 }
 function actsHtml(p){
   const g=store.going[p.id],r=store.reported[p.id];
-  const canConfirm=!p.verified&&p.owner!==store.user?.id&&!(p.confirms||[]).includes(store.user?.id);
-  return`<div class="acts">${canConfirm?`<button type="button" data-act="confirm" data-id="${esc(p.id)}">אני מאשר/ת שזו הפגנה אמיתית</button>`:''}<button type="button" data-act="go" data-id="${esc(p.id)}" class="${g?'on':''}">${g?'✓ מגיע/ה':'אני מגיע/ה'}</button>
+  const canConfirm=isMgr()&&!p.verified&&p.owner!==store.user?.id&&!(p.confirms||[]).includes(store.user?.id);
+  return`<div class="acts">${canConfirm?`<button type="button" data-act="confirm" data-id="${esc(p.id)}">${isGen()?'אישור כמנהל כללי':'אישור ההפגנה'}</button>`:''}<button type="button" data-act="go" data-id="${esc(p.id)}" class="${g?'on':''}">${g?'✓ מגיע/ה':'אני מגיע/ה'}</button>
   <button type="button" data-act="nav" data-id="${esc(p.id)}">ניווט</button>
   <button type="button" data-act="report" data-id="${esc(p.id)}" ${r?'disabled':''}>${r?'דווח':'דיווח'}</button></div>`;
 }
@@ -508,7 +524,20 @@ async function initCloud(){
     auth=firebase.auth();db=firebase.firestore();fbReady=true;
     auth.useDeviceLanguage();
     auth.getRedirectResult().catch(e=>toast(fbErr(e)));
-    auth.onAuthStateChanged(u=>{store.user=u?{id:u.uid,name:u.displayName||'משתמש/ת',email:u.email||''}:null;setAcct();refresh()});
+    let unsubUser=null;
+    auth.onAuthStateChanged(async u=>{
+      if(unsubUser){unsubUser();unsubUser=null}
+      if(!u){store.user=null;setAcct();refresh();return}
+      const ref=db.collection('users').doc(u.uid);
+      try{if(!(await ref.get()).exists)await ref.set({name:u.displayName||'משתמש/ת',email:u.email||'',role:'user',requested:false,about:'',createdAt:TS()})}catch(e){toast(fbErr(e))}
+      unsubUser=ref.onSnapshot(d=>{
+        const x=d.data()||{},was=store.user?.role;
+        store.user={id:u.uid,name:x.name||u.displayName||'משתמש/ת',email:u.email||'',role:x.role||'user',requested:!!x.requested,about:x.about||''};
+        setAcct();refresh();
+        if(was==='user'&&isMgr())toast('החשבון שלך אושר כמנהל/ת');
+        if(afterLogin){const k=afterLogin;afterLogin=null;k==='admin'?showAdmin():showProfile()}
+      });
+    });
     db.collection('protests').where('date','>=',dayOff(-1)).onSnapshot(snap=>{
       cloudList=snap.docs.map(d=>{const x=d.data();return{...x,id:d.id,going:x.goingCount||0,reports:x.reportCount||0,confirms:x.confirms||[]}});
       refresh();refreshPopup(popupId);
@@ -526,8 +555,8 @@ async function apiSave(d,isNew,pending){
   }
   if(!isNew)return pRef(d.id).update(f);
   const ref=db.collection('protests').doc(),b=db.batch();
-  b.set(ref,{...f,owner:store.user.id,verified:false,confirms:[],goingCount:0,reportCount:0,createdAt:TS()});
-  b.set(db.collection('users').doc(store.user.id),{lastCreate:TS()});
+  b.set(ref,{...f,owner:store.user.id,verified:!pending,confirms:[],goingCount:0,reportCount:0,createdAt:TS()});
+  b.update(db.collection('users').doc(store.user.id),{lastCreate:TS()});
   return b.commit();
 }
 async function apiDelete(id){
@@ -543,11 +572,11 @@ async function apiGoing(p){
   await b.commit();store.going[p.id]=on;save();
 }
 async function apiConfirm(p){
-  if(!CLOUD){p.confirms=[...(p.confirms||[]),store.user.id];if(p.confirms.length>=CONFIRMS_NEEDED)p.verified=true;save();return p.verified}
+  if(!CLOUD){p.confirms=[...(p.confirms||[]),store.user.id];if(p.confirms.length>=CONFIRMS_NEEDED||isGen())p.verified=true;save();return p.verified}
   return db.runTransaction(async t=>{
     const s=await t.get(pRef(p.id)),c=s.data().confirms||[];
     if(c.includes(store.user.id))return s.data().verified;
-    const n=[...c,store.user.id],v=n.length>=CONFIRMS_NEEDED;
+    const n=[...c,store.user.id],v=!!s.data().verified||n.length>=CONFIRMS_NEEDED||isGen();
     t.update(pRef(p.id),{confirms:n,verified:v});return v;
   });
 }
@@ -559,6 +588,27 @@ async function apiReport(p){
   await b.commit();store.reported[p.id]=true;save();
 }
 
+/* users / roles */
+async function listUsers(kind){
+  if(!CLOUD)return store.users.filter(u=>kind==='requests'?u.requested&&u.role==='user':['manager','general'].includes(u.role));
+  const q=kind==='requests'?db.collection('users').where('requested','==',true):db.collection('users').where('role','in',['manager','general']);
+  const snap=await q.limit(100).get();
+  return snap.docs.map(d=>({id:d.id,...d.data()})).filter(u=>kind!=='requests'||u.role==='user');
+}
+const uRef=id=>db.collection('users').doc(id);
+async function apiRequestMgr(about){
+  if(!CLOUD){store.user.requested=true;store.user.about=about;save();return}
+  return uRef(store.user.id).update({requested:true,requestedAt:TS(),about});
+}
+async function apiApprove(id,ok){
+  if(!CLOUD){const u=store.users.find(x=>x.id===id);u.requested=false;if(ok){u.role='manager';u.approvedBy=store.user.id}save();return}
+  return uRef(id).update(ok?{role:'manager',requested:false,approvedBy:store.user.id,approvedAt:TS()}:{requested:false});
+}
+async function apiSetRole(id,role){
+  if(!CLOUD){store.users.find(x=>x.id===id).role=role;save();return}
+  return uRef(id).update({role});
+}
+
 /* actions */
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
@@ -567,9 +617,10 @@ document.addEventListener('click',async e=>{
   if(a==='fly')return fly(id);
   if(!p)return;
   if(a==='nav'){const u=`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;const w=window.open(u,'_blank','noopener');if(!w)toast('קישור ניווט: '+u);return}
-  const need={go:'כדי לסמן הגעה צריך להתחבר',confirm:'כדי לאשר הפגנה צריך להתחבר',report:'כדי לדווח צריך להתחבר'}[a];
+  const need={go:'כדי לסמן הגעה צריך להתחבר',confirm:'אישור הפגנות זמין למנהלים בלבד',report:'כדי לדווח צריך להתחבר'}[a];
   if(!need)return;
-  if(!store.user&&(CLOUD||a!=='go'))return showAuth(need);
+  if(!store.user&&(CLOUD||a!=='go'))return showAuth(a==='confirm'?'admin':'user',need);
+  if(a==='confirm'&&!isMgr())return toast(need);
   b.disabled=true;
   try{
     if(a==='go')await apiGoing(p);
@@ -577,6 +628,7 @@ document.addEventListener('click',async e=>{
     if(a==='report'){await apiReport(p);toast('תודה, הדיווח נשלח לבדיקה')}
   }catch(err){toast(fbErr(err))}
   b.disabled=false;refresh();refreshPopup(id);
+  if(a==='confirm'&&modal.classList.contains('open')&&adminTab==='pending')showAdmin('pending');
 });
 function refresh(){
   drawMarkers();
@@ -597,52 +649,130 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(modal.classList.
 function show(html){panel.innerHTML=html;modal.classList.add('open');setTimeout(()=>panel.querySelector('input,button')?.focus(),50)}
 const USER_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
 function setAcct(){const a=$('#acct');if(store.user){a.classList.add('in');a.textContent=initials(store.user.name)}else{a.classList.remove('in');a.innerHTML=USER_ICON}}
-$('#acct').onclick=()=>store.user?showProfile():showAuth();
+$('#acct').onclick=()=>store.user?(isMgr()?showAdmin():showProfile()):showAuth('user');
 
 let openedAt=0;
 const G_ICON='<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
-function showAuth(why){
+let afterLogin=null;
+function showAuth(kind='user',why){
+  if(typeof kind!=='string'||!['user','admin'].includes(kind)){why=kind;kind='user'}
   openedAt=Date.now();
-  show(`<h2>התחברות</h2><p class="sub">${esc(why||'כדי לפתוח, לאשר או לדווח על הפגנה צריך להתחבר')}</p>
-  ${CLOUD?'':'<form class="f" id="demoF" novalidate><label>שם לתצוגה (להדגמה)<input name="name" maxlength="40" required autocomplete="nickname"></label><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"></form>'}
+  const tab=(k,t)=>`<button type="button" class="tab" data-auth="${k}" aria-pressed="${kind===k}">${t}</button>`;
+  show(`<div class="tabs">${tab('user','כניסה כללית')}${tab('admin','כניסה למנהלים')}</div>
+  <h2>${kind==='admin'?'כניסה למנהלים':'כניסה כללית'}</h2>
+  <p class="sub">${esc(why||(kind==='admin'?'למנהלים מאושרים: פתיחת הפגנות, אישור הפגנות ואישור מנהלים חדשים. עוד לא מנהל/ת? אחרי הכניסה אפשר לשלוח בקשה.':'צפייה בהפגנות, סימון הגעה, דיווח ובקשה להיות מנהל/ת.'))}</p>
+  ${CLOUD?'':`<form class="f" id="demoF" novalidate><label>שם לתצוגה (הדגמה)<input name="name" maxlength="40" required autocomplete="nickname"></label>
+    <label>להיכנס להדגמה בתור<select name="role">${(kind==='admin'?['manager','general','super','user']:['user','manager','general','super']).map(r=>`<option value="${r}">${ROLE_NAMES[r]}</option>`).join('')}</select></label>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"></form>`}
   <button class="btn gbtn" type="button" id="gsign">${G_ICON}<span>${CLOUD?'התחברות עם Google':'כניסה להדגמה'}</span></button>
   <p class="err" id="err"></p>
-  <p class="note">${CLOUD?'לא מוצגים לאחרים השם או המייל שלך מגוגל. בכל הפגנה מוצג רק שם המארגן שבחרת.':'מצב הדגמה: עד שיוגדר Firebase אין התחברות אמיתית, והנתונים נשמרים רק בדפדפן הזה.'}</p>
+  <p class="note">${CLOUD?'השם והמייל שלך מגוגל לא מוצגים לציבור. מנהלים רואים אותם רק כשאתה מבקש/ת הרשאת ניהול.':'מצב הדגמה: עד שיוגדר Firebase אין התחברות אמיתית, והנתונים נשמרים רק בדפדפן הזה.'}</p>
   <div class="btns" style="margin-top:12px"><button class="btn ghost" type="button" data-close>ביטול</button></div>`);
+  panel.querySelectorAll('[data-auth]').forEach(b=>b.onclick=()=>showAuth(b.dataset.auth,why));
   $('#gsign').onclick=async()=>{
     const err=$('#err');
     if(!CLOUD){
       const f=new FormData($('#demoF')),name=String(f.get('name')||'').trim();
-      if(f.get('website')||Date.now()-openedAt<1500)return err.textContent='רגע, נסו שוב';
+      if(f.get('website')||Date.now()-openedAt<1200)return err.textContent='רגע, נסו שוב';
       if(name.length<2)return err.textContent='צריך שם של לפחות 2 תווים';
-      store.user={id:'u'+Date.now().toString(36),name,created:[]};save();setAcct();refresh();toast('נכנסת להדגמה');return showProfile();
+      store.user={id:'u'+Date.now().toString(36),name,email:'',role:f.get('role'),requested:false,created:[]};
+      save();setAcct();refresh();toast('נכנסת להדגמה');return kind==='admin'?showAdmin():showProfile();
     }
     if(!fbReady)return err.textContent='מתחבר לשרת… נסו שוב בעוד רגע';
     const prov=new firebase.auth.GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
-    try{await auth.signInWithPopup(prov);closeModal();toast('התחברת בהצלחה')}
+    afterLogin=kind;
+    try{await auth.signInWithPopup(prov)}
     catch(e){
-      if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/cancelled-popup-request'].includes(e.code))return auth.signInWithRedirect(prov);
+      if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/cancelled-popup-request'].includes(e.code)){try{sessionStorage.setItem('afterLogin',kind)}catch(x){}return auth.signInWithRedirect(prov)}
+      afterLogin=null;
       if(e.code==='auth/popup-closed-by-user')return;
       err.textContent=fbErr(e);
     }
   };
 }
-function showProfile(){
-  const mine=all().filter(p=>p.owner===store.user.id);
-  show(`<h2>${esc(store.user.name)}</h2><p class="sub">${CLOUD?'מחובר/ת עם Google · '+esc(store.user.email):'חשבון הדגמה'}</p>
-  <button class="btn" type="button" id="newP" style="width:100%">+ פתיחת הפגנה חדשה</button>
-  <h3 style="margin:18px 0 0;font-size:17px">ההפגנות שלי</h3>
-  ${mine.length?`<ul class="mine">${mine.map(p=>`<li><span>${esc(p.title)}<br><small style="color:var(--mute)">${esc(when(p))}${p.verified?'':' · ממתינה לאימות'}</small></span><button type="button" data-edit="${esc(p.id)}">עריכה</button><button type="button" data-del="${esc(p.id)}">מחיקה</button></li>`).join('')}</ul>`:'<p class="sub" style="margin-top:6px">עוד לא פתחת הפגנות</p>'}
-  <div class="btns"><button class="btn ghost" type="button" data-close>סגירה</button><button class="btn ghost" type="button" id="logout">התנתקות</button></div>`);
-  $('#newP').onclick=()=>showForm();
-  $('#logout').onclick=async()=>{if(CLOUD)await auth.signOut();else{store.user=null;save()}setAcct();closeModal();refresh()};
-  panel.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>showForm(all().find(p=>p.id===b.dataset.edit)));
-  panel.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
-    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='בטוח? לחצו שוב';b.style.background='var(--red)';b.style.color='#fff';return}
-    try{await apiDelete(b.dataset.del);toast('ההפגנה נמחקה')}catch(e){toast(fbErr(e))}
-    refresh();showProfile();
-  });
+function roleBadge(){return`<span class="tag ${isMgr()?'live':''}">${esc(ROLE_NAMES[store.user.role]||'')}</span>`}
+function requestBlock(){
+  if(isMgr())return'';
+  if(store.user.requested)return`<div class="box"><b>הבקשה שלך להיות מנהל/ת נשלחה</b><br>מנהל מאושר יעבור עליה. כשהיא תאושר תוכל/י לפתוח הפגנות.</div>`;
+  return`<form class="f box" id="reqF"><b>רוצה לפתוח הפגנות?</b><label>ספר/י בקצרה מי את/ה או איזה ארגון את/ה מייצג/ת<textarea name="about" maxlength="200" required></textarea></label><p class="err" id="rerr"></p><button class="btn" type="submit">שליחת בקשה להיות מנהל/ת</button></form>`;
 }
+function bindRequest(){
+  const f=$('#reqF');if(!f)return;
+  f.onsubmit=async e=>{e.preventDefault();const about=String(new FormData(f).get('about')||'').trim();
+    if(about.length<10)return $('#rerr').textContent='כתבו לפחות 10 תווים';
+    try{await apiRequestMgr(about);toast('הבקשה נשלחה')}catch(x){return $('#rerr').textContent=fbErr(x)}
+    isMgr()?showAdmin():showProfile();};
+}
+async function logout(){if(CLOUD)await auth.signOut();else{store.user=null;save()}setAcct();closeModal();refresh()}
+function showProfile(){
+  if(isMgr())return showAdmin();
+  show(`<h2>${esc(store.user.name)}</h2><p class="sub">${roleBadge()} ${CLOUD?esc(store.user.email):'חשבון הדגמה'}</p>
+  <p>אפשר לסמן הגעה להפגנות ולדווח על הפגנות לא אמיתיות.</p>
+  ${requestBlock()}
+  <div class="btns" style="margin-top:14px"><button class="btn ghost" type="button" data-close>סגירה</button><button class="btn ghost" type="button" id="logout">התנתקות</button></div>`);
+  bindRequest();$('#logout').onclick=logout;
+}
+let adminTab='mine';
+async function showAdmin(tab){
+  if(!store.user)return showAuth('admin');
+  if(!isMgr())return showProfile();
+  if(tab)adminTab=tab;
+  const tabs=[['mine','ההפגנות שלי'],['pending','לאישור'],['requests','בקשות ניהול'],...(isGen()?[['team','צוות']]:[])];
+  const head=`<h2>${esc(store.user.name)}</h2><p class="sub">${roleBadge()} ${CLOUD?esc(store.user.email):'חשבון הדגמה'}</p>
+    <div class="tabs">${tabs.map(([k,n])=>`<button type="button" class="tab" data-tab="${k}" aria-pressed="${adminTab===k}">${n}</button>`).join('')}</div>`;
+  const foot=`<div class="btns" style="margin-top:14px"><button class="btn ghost" type="button" data-close>סגירה</button><button class="btn ghost" type="button" id="logout">התנתקות</button></div>`;
+  let body='';
+  if(adminTab==='mine'){
+    const mine=all().filter(p=>p.owner===store.user.id);
+    body=`<button class="btn" type="button" id="newP" style="width:100%">+ פתיחת הפגנה חדשה</button>
+    ${mine.length?`<ul class="mine">${mine.map(p=>`<li><span>${esc(p.title)}<br><small style="color:var(--mute)">${esc(when(p))}${p.verified?' · מאומתת':` · ממתינה (${(p.confirms||[]).length}/${CONFIRMS_NEEDED})`}</small></span><button type="button" data-edit="${esc(p.id)}">עריכה</button><button type="button" data-del="${esc(p.id)}">מחיקה</button></li>`).join('')}</ul>`:'<p class="sub" style="margin-top:10px">עוד לא פתחת הפגנות</p>'}`;
+  }
+  if(adminTab==='pending'){
+    const l=open().filter(p=>!p.verified&&p.owner!==store.user.id);
+    body=`<p class="sub">הפגנה מאומתת אחרי ${CONFIRMS_NEEDED} אישורים של מנהלים, או אישור אחד של מנהל כללי.</p>
+    ${l.length?`<ul class="mine">${l.map(p=>{const did=(p.confirms||[]).includes(store.user.id);return`<li><span>${esc(p.title)}<br><small style="color:var(--mute)">${esc(p.place)} · ${esc(when(p))} · ${(p.confirms||[]).length}/${CONFIRMS_NEEDED}</small></span><button type="button" data-act="fly" data-id="${esc(p.id)}">במפה</button>${did?'<button type="button" disabled>אישרת</button>':`<button type="button" class="ok" data-act="confirm" data-id="${esc(p.id)}">אישור</button>`}</li>`}).join('')}</ul>`:'<p class="sub">אין הפגנות שממתינות לאישור</p>'}`;
+  }
+  if(adminTab==='requests'||adminTab==='team')body='<p class="sub">טוען…</p>';
+  show(head+`<div id="tabBody">${body}</div>`+foot);
+  panel.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showAdmin(b.dataset.tab));
+  $('#logout').onclick=logout;
+  if(adminTab==='mine'){
+    $('#newP').onclick=()=>showForm();
+    panel.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>showForm(all().find(p=>p.id===b.dataset.edit)));
+    panel.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
+      if(!b.dataset.sure){b.dataset.sure=1;b.textContent='בטוח? לחצו שוב';b.style.background='var(--red)';b.style.color='#fff';return}
+      try{await apiDelete(b.dataset.del);toast('ההפגנה נמחקה')}catch(e){toast(fbErr(e))}
+      refresh();showAdmin();
+    });
+  }
+  if(adminTab==='requests'||adminTab==='team'){
+    let list=[];
+    try{list=await listUsers(adminTab)}catch(e){$('#tabBody').innerHTML=`<p class="err">${esc(fbErr(e))}</p>`;return}
+    if(adminTab!==adminTabNow())return;
+    const tb=$('#tabBody');
+    if(adminTab==='requests'){
+      tb.innerHTML=list.length?`<ul class="mine">${list.map(u=>`<li><span><b>${esc(u.name)}</b> <small style="color:var(--mute)">${esc(u.email||'')}</small><br><small>${esc(u.about||'')}</small></span><button type="button" class="ok" data-ap="${esc(u.id)}">אישור</button><button type="button" data-rj="${esc(u.id)}">דחייה</button></li>`).join('')}</ul>`:'<p class="sub">אין בקשות ממתינות</p>';
+      tb.querySelectorAll('[data-ap],[data-rj]').forEach(b=>b.onclick=async()=>{
+        b.disabled=true;const ok=!!b.dataset.ap;
+        try{await apiApprove(b.dataset.ap||b.dataset.rj,ok);toast(ok?'המנהל/ת אושר/ה':'הבקשה נדחתה')}catch(e){toast(fbErr(e))}
+        showAdmin('requests');
+      });
+    }else{
+      tb.innerHTML=list.length?`<ul class="mine">${list.map(u=>{
+        const acts=[];
+        if(isSuper()&&u.role==='manager')acts.push(`<button type="button" class="ok" data-role="general" data-u="${esc(u.id)}">קידום למנהל כללי</button>`);
+        if(isSuper()&&u.role==='general')acts.push(`<button type="button" data-role="manager" data-u="${esc(u.id)}">הורדה למנהל</button>`);
+        if(u.role==='manager'||(isSuper()&&u.role==='general'))acts.push(`<button type="button" data-role="user" data-u="${esc(u.id)}">הסרת הרשאה</button>`);
+        return`<li><span><b>${esc(u.name)}</b><br><small style="color:var(--mute)">${esc(ROLE_NAMES[u.role]||'')} · ${esc(u.email||'')}</small></span>${acts.join('')}</li>`}).join('')}</ul>`:'<p class="sub">אין עדיין מנהלים</p>';
+      tb.querySelectorAll('[data-role]').forEach(b=>b.onclick=async()=>{
+        if(!b.dataset.sure){b.dataset.sure=1;b.textContent='בטוח? לחצו שוב';return}
+        try{await apiSetRole(b.dataset.u,b.dataset.role);toast('ההרשאה עודכנה')}catch(e){toast(fbErr(e))}
+        showAdmin('team');
+      });
+    }
+  }
+}
+const adminTabNow=()=>adminTab;
 panel.addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeModal()});
 
 let draft=null,tmpOn=false;
@@ -657,7 +787,8 @@ async function geocode(t){
   }
 }
 function showForm(edit){
-  if(!store.user)return showAuth();
+  if(!store.user)return showAuth('admin');
+  if(!isMgr())return showProfile();
   if(edit!==undefined||!draft)draft=edit?{...edit}:{title:'',cat:CATS[0],date:dayOff(1),time:'18:00',dur:2,rad:200,place:'',desc:'',org:store.user.name,lat:null,lng:null};
   openedAt=Date.now();
   show(`<h2>${draft.id?'עריכת הפגנה':'הפגנה חדשה'}</h2><p class="sub">הפרטים יופיעו במפה ובשם המארגנ/ת שתבחרו</p>
@@ -713,13 +844,12 @@ function showForm(edit){
     if(dup)return err.textContent='כבר קיימת הפגנה פתוחה עם אותה כותרת';
     const c=findConflict(draft);
     if(c){err.innerHTML=`יש הפגנה מאומתת בזמן חופף ברדיוס ${CONFLICT_KM} ק״מ: <b>${esc(c.title)}</b>, ${esc(c.place)}, ${esc(when(c))}. בחרו זמן או מקום אחר, או הצטרפו אליה. <button type="button" class="btn ghost" data-act="fly" data-id="${esc(c.id)}" style="min-height:36px;margin-top:6px">הצגת ההפגנה</button>`;return}
-    if(!draft.id&&!trusted(u)&&open().some(p=>p.owner===u.id&&!p.verified))return err.textContent='לחשבון חדש מותרת הפגנה אחת שממתינה לאימות. אחרי שתאומת תוכלו לפתוח עוד';
-    const isNew=!draft.id,newPending=isNew&&(CLOUD||!trusted(u));
+    const isNew=!draft.id,newPending=isNew&&!isGen();
     const sb=f.querySelector('[type=submit]');sb.disabled=true;
     try{await apiSave({...draft},isNew,newPending)}catch(x){err.textContent=fbErr(x);sb.disabled=false;return}
     const ll=[draft.lat,draft.lng],wasEdit=!isNew;
     draft=null;tmpOn=false;
-    refresh();closeModal();map.flyTo({center:[ll[1],ll[0]],zoom:14});toast(wasEdit?'השינויים נשמרו':newPending?`פורסמה כממתינה לאימות – נדרשים ${CONFIRMS_NEEDED} אישורים`:'ההפגנה פורסמה במפה');
+    refresh();closeModal();map.flyTo({center:[ll[1],ll[0]],zoom:14});toast(wasEdit?'השינויים נשמרו':newPending?`נשלחה לאישור – תופיע לציבור אחרי ${CONFIRMS_NEEDED} אישורי מנהלים או אישור של מנהל כללי`:'ההפגנה פורסמה במפה');
   };
 }
 map.on('click',e=>{
@@ -732,7 +862,9 @@ map.on('click',e=>{
 });
 $('#cancelPick').onclick=()=>{document.body.classList.remove('picking');if(pickFor==='protest')showForm()};
 
+try{afterLogin=sessionStorage.getItem('afterLogin');sessionStorage.removeItem('afterLogin')}catch(e){}
 if(CLOUD){document.querySelector('.sample').hidden=true;initCloud()}
+if(location.hash==='#admin')setTimeout(()=>store.user?showAdmin():showAuth('admin'),300);
 setAcct();refresh();locate(false);
 setInterval(refresh,60000);
 }
