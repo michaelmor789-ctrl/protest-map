@@ -334,8 +334,8 @@ function setupLayers(){
   ['me','protests','draft'].forEach(id=>{if(!map.getSource(id))map.addSource(id,{type:'geojson',data:EMPTY})});
   const add=l=>{if(!map.getLayer(l.id))map.addLayer(l)};
   add({id:'me-range',type:'circle',source:'me',paint:{'circle-radius':metersPx(NEAR_KM*1000),'circle-color':'#1769ff','circle-opacity':.06,'circle-stroke-color':'#1769ff','circle-stroke-width':1,'circle-stroke-opacity':.5,'circle-pitch-alignment':'map'}});
-  add({id:'p-dot',type:'circle',source:'protests',maxzoom:CLOSE_ZOOM,paint:{'circle-radius':10,'circle-color':COL,'circle-opacity':.35,'circle-stroke-color':COL,'circle-stroke-width':['case',['get','mine'],3,2]}});
-  add({id:'p-area',type:'circle',source:'protests',minzoom:CLOSE_ZOOM,paint:{'circle-radius':metersPx(['get','rad']),'circle-color':COL,'circle-opacity':.28,'circle-stroke-color':COL,'circle-stroke-width':['case',['get','mine'],3,2],'circle-pitch-alignment':'map'}});
+  add({id:'p-dot',type:'circle',source:'protests',maxzoom:CLOSE_ZOOM,paint:{'circle-radius':['min',28,['+',9,['*',0.9,['sqrt',['get','going']]]]],'circle-color':COL,'circle-opacity':.35,'circle-stroke-color':COL,'circle-stroke-width':['case',['get','mine'],3,2]}});
+  add({id:'p-area',type:'circle',source:'protests',minzoom:CLOSE_ZOOM,paint:{'circle-radius':metersPx(['get','erad']),'circle-color':COL,'circle-opacity':.28,'circle-stroke-color':COL,'circle-stroke-width':['case',['get','mine'],3,2],'circle-pitch-alignment':'map'}});
   add({id:'p-live',type:'circle',source:'protests',filter:['==',['get','live'],true],paint:{'circle-radius':14,'circle-opacity':0,'circle-stroke-color':'#e5322d','circle-stroke-width':3}});
   add({id:'draft-area',type:'circle',source:'draft',paint:{'circle-radius':metersPx(['get','rad']),'circle-color':'#e5322d','circle-opacity':.22,'circle-stroke-color':'#14161b','circle-stroke-width':2,'circle-pitch-alignment':'map'}});
   add({id:'me-dot',type:'circle',source:'me',paint:{'circle-radius':8,'circle-color':'#1769ff','circle-stroke-color':'#fff','circle-stroke-width':3}});
@@ -349,10 +349,13 @@ function setupLayers(){
   }
   pushData();
 }
+/* גודל העיגול לפי מספר המגיעים: הרדיוס שהמארגן בחר גדל עד פי 3 (100 מגיעים = פי 2, 400 = פי 3) */
+const GROW_MAX=3;
+const effRad=p=>Math.round((+p.rad||200)*Math.min(GROW_MAX,1+Math.sqrt(Math.max(0,goingCount(p)))/10));
 const pt=(ll,props={})=>({type:'Feature',geometry:{type:'Point',coordinates:[ll[1],ll[0]]},properties:props});
 function pushData(){
   if(!map.getSource('protests'))return;
-  map.getSource('protests').setData({type:'FeatureCollection',features:open().map(p=>pt([p.lat,p.lng],{id:p.id,verified:!!p.verified,mine:!!store.user&&p.owner===store.user.id,live:statusOf(p)==='live',rad:+p.rad||200}))});
+  map.getSource('protests').setData({type:'FeatureCollection',features:open().map(p=>pt([p.lat,p.lng],{id:p.id,verified:!!p.verified,mine:!!store.user&&p.owner===store.user.id,live:statusOf(p)==='live',rad:+p.rad||200,erad:effRad(p),going:goingCount(p)}))});
   map.getSource('me').setData(me?{type:'FeatureCollection',features:[pt(me)]}:EMPTY);
   map.getSource('draft').setData(tmpOn&&draft?.lat?{type:'FeatureCollection',features:[pt([draft.lat,draft.lng],{rad:+draft.rad||200})]}:EMPTY);
 }
@@ -386,7 +389,7 @@ function popupHtml(p){
   return`<span class="tag ${st==='live'?'live':''}">${esc(when(p))}</span>${p.verified?'':` <span class="tag pend">ממתינה לאימות ${(p.confirms||[]).length}/${CONFIRMS_NEEDED}</span>`}
   <h3>${esc(p.title)}</h3>
   <div class="meta"><span>${esc(p.place)}</span>${me?`<span>${esc(kmTxt(p))}</span>`:''}</div>
-  <div class="meta"><span>מארגנ/ת: <b>${esc(p.org)}</b></span><span>${goingCount(p)} מגיעים</span><span>רדיוס ${+p.rad||200} מ׳</span></div>
+  <div class="meta"><span>מארגנ/ת: <b>${esc(p.org)}</b></span><span>${goingCount(p)} מגיעים</span><span>רדיוס ${effRad(p)} מ׳${effRad(p)>(+p.rad||200)?' (גדל לפי המגיעים)':''}</span></div>
   ${actsHtml(p)}`;
 }
 function actsHtml(p){
