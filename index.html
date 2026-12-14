@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>מפת הפגנות</title>
+<meta name="claude:search" content="Hebrew right-to-left web app showing protests on a full-screen map of Israel, centred on the visitor's location with nearby protests highlighted. A bottom search bar filters protests, a side button slides up a sheet listing every open protest with its organiser, and an account button lets verified users open and edit protests. Opens on a satellite view with a toggle to a street map. Looks like a modern mobile map app with translucent red circles sized to each protest's radius and a dark glass dock.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#0e1015);--ink:light-dark(#14161b,#eef0f4);--mute:light-dark(#5d626c,#a3a9b5);--card:light-dark(#ffffff,#1a1d25);--line:light-dark(#e3e1db,#2a2e38);--red:#e5322d;--red2:light-dark(#fde8e6,#3a1615);--me:#1769ff;--dock:light-dark(rgba(20,22,27,.92),rgba(30,33,42,.94))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#07080b;color:var(--ink);font:16px/1.5 Heebo,system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--me);outline-offset:2px}
+.hp{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{position:fixed;inset:0;background:var(--bg);transform-origin:50% 0;transition:transform .5s cubic-bezier(.2,.8,.2,1),border-radius .5s,filter .5s;overflow:hidden}
+body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;filter:brightness(.7)}
+#map{position:absolute;inset:0;background:var(--bg)}
+.top{position:absolute;inset-inline:12px;top:12px;z-index:500;display:flex;gap:10px;align-items:flex-start;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{background:var(--card);border-radius:16px;padding:10px 14px;box-shadow:0 6px 24px rgba(0,0,0,.14);display:flex;flex-direction:column;gap:2px}
+.brand b{font-size:19px;font-weight:800;line-height:1.1;display:flex;align-items:center;gap:8px}
+.brand b i{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px var(--red2)}
+#near{font-size:14px;color:var(--mute);background:none;border:0;padding:0;text-align:start}
+#near strong{color:var(--red)}
+.sp{flex:1}
+.round{width:48px;height:48px;border-radius:50%;border:0;background:var(--card);box-shadow:0 6px 24px rgba(0,0,0,.16);display:grid;place-items:center}
+.round svg{width:24px;height:24px}
+#acct.in{background:var(--ink);color:var(--bg);font-weight:800;font-size:17px}
+#locate{position:absolute;inset-inline-start:12px;bottom:96px;z-index:500}
+#layers{position:absolute;inset-inline-start:12px;bottom:154px;z-index:500}
+#layers.in{background:var(--ink);color:var(--bg)}
+
+</style>
+<div id="app">
+  <div id="map" aria-label="מפת הפגנות"></div>
+
+  <div class="top">
+    <div class="brand">
+      <b><i></i>מפת הפגנות</b>
+      <span class="sample">ההפגנות במפה הן נתוני הדגמה</span>
+      <button id="near" type="button">מאתר את המיקום שלך…</button>
+    </div>
+    <div class="sp"></div>
+    <button class="round" id="acct" type="button" aria-label="חשבון">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+    </button>
+  </div>
+
+  <button class="round" id="layers" type="button" aria-label="מעבר למפה רגילה">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
+  </button>
+  <button class="round" id="locate" type="button" aria-label="חזרה למיקום שלי">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+  </button>
+
+<style>
+.dock{position:absolute;inset-inline:12px;bottom:max(14px,env(safe-area-inset-bottom));z-index:600;max-width:640px;margin-inline:auto}
+.bar{display:flex;gap:8px;background:var(--dock);color:#fff;border-radius:22px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.3);backdrop-filter:blur(10px)}
+.bar label{flex:1;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:15px;padding-inline:12px}
+.bar label svg{width:20px;flex:none;opacity:.7}
+#q{flex:1;border:0;background:none;color:#fff;font-size:16px;height:46px;outline:0}
+#q::placeholder{color:rgba(255,255,255,.6)}
+#listBtn{flex:none;height:46px;border:0;border-radius:15px;background:var(--red);color:#fff;font-weight:700;padding-inline:14px;display:flex;align-items:center;gap:8px}
+#listBtn svg{width:20px}
+#listBtn span{background:rgba(255,255,255,.22);border-radius:99px;padding:0 8px;font-size:14px}
+#results{list-style:none;margin:0 0 8px;padding:6px;background:var(--card);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.2);max-height:45vh;overflow:auto}
+#results:empty{display:none}
+#results button{width:100%;text-align:start;border:0;background:none;padding:10px;border-radius:12px;display:grid;gap:2px}
+#results button:hover,#results button:focus-visible{background:var(--red2)}
+#results small{color:var(--mute);font-size:14px}
+#results .none{padding:12px;color:var(--mute)}
+</style>
+  <div class="dock">
+    <ul id="results" role="listbox" aria-label="תוצאות חיפוש"></ul>
+    <form class="bar" id="searchForm" role="search">
+      <label>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input id="q" type="search" placeholder="חיפוש הפגנה, עיר או נושא" autocomplete="off">
+      </label>
+      <button id="listBtn" type="button" aria-label="כל ההפגנות הפתוחות">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span id="count">0</span>
+      </button>
+    </form>
+  </div>
+</div>
+
+<style>
+#scrim{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .4s}
+body.sheet-open #scrim{opacity:1;pointer-events:auto}
+#sheet{position:fixed;inset-inline:0;bottom:0;top:9vh;z-index:950;background:var(--card);border-radius:24px 24px 0 0;transform:translateY(105%);transition:transform .5s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.3);max-width:860px;margin-inline:auto}
+body.sheet-open #sheet{transform:none}
+.grab{width:44px;height:5px;border-radius:9px;background:var(--line);margin:10px auto 0;border:0;padding:0}
+.sh{padding:10px 18px 0;display:flex;align-items:center;gap:10px}
+.sh h2{margin:0;font-size:26px;font-weight:800;line-height:1.1;flex:1}
+.close{width:44px;height:44px;border-radius:50%;border:0;background:var(--bg);font-size:22px}
+.chips{display:flex;gap:8px;padding:12px 18px;overflow-x:auto;flex:none}
+.chips button{flex:none;border:1px solid var(--line);background:none;border-radius:99px;padding:8px 14px;min-height:40px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+#list{list-style:none;margin:0;padding:0 14px 30px;overflow:auto;flex:1;display:grid;gap:10px;align-content:start}
+.pc{display:grid;grid-template-columns:minmax(0,1fr) 108px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card)}
+.pc .main{padding:14px;display:grid;gap:6px}
+.pc h3{margin:0;font-size:18px;line-height:1.25}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--mute);font-size:14px}
+.pc p{margin:0;font-size:15px}
+.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:99px;padding:2px 10px;background:var(--red2);color:var(--red)}
+.tag.live{background:var(--red);color:#fff}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.acts button{border:1px solid var(--line);background:none;border-radius:12px;padding:6px 12px;min-height:40px;font-size:14px}
+.acts button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.side{background:var(--bg);border-inline-start:1px solid var(--line);padding:14px 8px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+.av{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;font-size:18px}
+.side b{font-size:14px;line-height:1.25}
+.side small{font-size:13px;color:var(--mute)}
+.side .ver{color:var(--me);font-weight:700}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+</style>
+<div id="scrim"></div>
+<section id="sheet" aria-label="כל ההפגנות" aria-hidden="true">
+  <button class="grab" id="grab" type="button" aria-label="סגירה"></button>
+  <div class="sh"><h2 id="sheetTitle">הפגנות פתוחות</h2><button class="close" id="closeSheet" type="button" aria-label="סגירה">×</button></div>
+  <div class="chips" id="chips"></div>
+  <ul id="list"></ul>
+</section>
+
+<style>
+#modal{position:fixed;inset:0;z-index:1200;display:none;place-items:center;background:rgba(0,0,0,.45);padding:14px}
+#modal.open{display:grid}
+.panel{background:var(--card);border-radius:22px;width:min(480px,100%);max-height:92vh;overflow:auto;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.35);animation:pop .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop{from{transform:translateY(20px);opacity:0}}
+.panel h2{margin:0 0 4px;font-size:24px;font-weight:800;line-height:1.15}
+.panel .sub{margin:0 0 14px;color:var(--mute);font-size:15px}
+.f{display:grid;gap:12px}
+.f label{display:grid;gap:4px;font-size:14px;font-weight:500}
+.f input,.f select,.f textarea{border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;font-size:16px;min-height:46px}
+.f textarea{min-height:90px;resize:vertical}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.btn{border:0;border-radius:14px;min-height:48px;padding:0 18px;font-weight:700;background:var(--red);color:#fff}
+.btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}.btns .btn{flex:1}
+.err{color:var(--red);font-size:14px;min-height:1.2em;margin:0}
+.pick{display:flex;align-items:center;gap:10px;border:1px dashed var(--line);border-radius:12px;padding:10px;font-size:14px}
+.pick span{flex:1;color:var(--mute)}
+.mine{list-style:none;padding:0;margin:8px 0 14px;display:grid;gap:8px}
+.mine li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.mine li span{flex:1;font-size:15px}
+.mine button{border:0;background:var(--bg);border-radius:10px;padding:6px 10px;min-height:40px;font-size:14px}
+.note{font-size:13px;color:var(--mute);margin:12px 0 0}
+#pickBar{position:fixed;top:12px;inset-inline:12px;z-index:1100;display:none;background:var(--ink);color:var(--bg);border-radius:16px;padding:10px 14px;align-items:center;gap:10px;max-width:560px;margin-inline:auto}
+body.picking #pickBar{display:flex}
+body.picking #map{cursor:crosshair}
+#pickBar span{flex:1}
+#pickBar button{border:0;border-radius:10px;padding:8px 12px;background:var(--bg);color:var(--ink);min-height:40px}
+#gbrand{display:none;position:fixed;bottom:82px;inset-inline-end:14px;z-index:550;font-size:11px;color:#fff;text-shadow:0 1px 2px #000;gap:6px;align-items:center;direction:ltr;pointer-events:none}
+body.google #gbrand{display:flex}
+#gbrand b{font:700 15px Arial,sans-serif}
+#toast{position:fixed;bottom:100px;left:50%;transform:translate(-50%,20px);z-index:1300;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;opacity:0;transition:.3s;pointer-events:none;max-width:90vw;text-align:center;font-size:15px}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+<div id="modal" role="dialog" aria-modal="true"><div class="panel" id="panel"></div></div>
+<div id="pickBar"><span>לחצו על המפה במקום ההפגנה</span><button id="cancelPick" type="button">ביטול</button></div>
+<div id="toast" role="status"></div>
+<div id="gbrand"><b>Google</b><span id="gattr"></span></div>
+
+<style>
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--red);border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.pin.mine{background:#14161b}
+.live-ring{animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{fill-opacity:.5;stroke-width:5}}
+.addr{display:flex;gap:8px;margin-top:-8px}.addr input{flex:1}
+.addrres{list-style:none;margin:-6px 0 0;padding:0;display:grid;gap:4px}.addrres:empty{display:none}
+.addrres button{width:100%;text-align:start;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px;min-height:40px}
+.addrres .msg{font-size:14px;color:var(--mute);padding:4px}
+.pin.pending{background:#8a8f98;border-style:dashed}
+.tag.pend{background:light-dark(#eceef2,#2a2e38);color:var(--mute)}
+.err .btn{display:inline-flex;align-items:center}
+.pinw.live::after{content:"";position:absolute;left:-6px;top:-6px;width:42px;height:42px;border-radius:50%;border:3px solid var(--red);animation:ring 1.6s infinite}
+@keyframes ring{from{transform:scale(.6);opacity:1}to{transform:scale(1.4);opacity:0}}
+.me{width:20px;height:20px;border-radius:50%;background:var(--me);border:3px solid #fff;box-shadow:0 0 0 8px rgba(23,105,255,.25)}
+.city{background:none;border:0;box-shadow:none;color:var(--mute);font:600 13px Heebo,sans-serif;white-space:nowrap}
+.leaflet-container{font:inherit;background:var(--bg)}
+.leaflet-popup-content-wrapper{border-radius:16px;background:var(--card);color:var(--ink)}
+.leaflet-popup-tip{background:var(--card)}
+.leaflet-popup-content{margin:14px 16px;min-width:220px;font-size:15px;line-height:1.45}
+.leaflet-popup-content h3{margin:0 0 4px;font-size:17px}
+.leaflet-popup-content .acts{margin-top:8px}
+.offline-grid{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:40px 40px}
+.sample{font-size:12px;color:var(--mute)}
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const dayOff=n=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+n);return ymd(d)};
+const startOf=p=>{const[y,m,d]=p.date.split('-').map(Number);const[h,mi]=p.time.split(':').map(Number);return new Date(y,m-1,d,h,mi)};
+const KEY='protestmap.v1';
+const NEAR_KM=10;
+const CONFLICT_KM=10;   // רדיוס שבו אסור שתי הפגנות חופפות בזמן
+const CONFIRMS_NEEDED=3;// אישורים ממשתמשים אחרים כדי שהפגנה של חשבון חדש תאומת
+const DEFAULT_LOC=[32.0853,34.7818];
+const CATS=['דיור ויוקר המחיה','סביבה','חינוך','בריאות','תחבורה','עבודה ותעסוקה','קהילה ושכונה','אחר'];
+const COLORS=['#e5322d','#1769ff','#0a8f5a','#b35c00','#7a3cff','#c2185b','#00838f'];
+
+const nowH=new Date().getHours();
+const SEED=[
+ ['s1','מחאת שוכרים נגד עליית שכר הדירה','דיור ויוקר המחיה',32.0727,34.7795,'כיכר הבימה, תל אביב',1,'19:30','פורום שוכרים תל אביב','עצרת והליכה לעירייה. מביאים שלטים, בלי רמקולים אחרי 21:00.',340],
+ ['s2','רוכבי אופניים: דרישה לשבילים בטוחים','תחבורה',32.0779,34.774,'כיכר דיזנגוף, תל אביב',0,pad(Math.max(0,nowH-1))+':00','דנה ש.','רכיבה מחאתית איטית לאורך דיזנגוף. קסדה חובה.',120],
+ ['s3','עצמאים מול דמי ביטוח לאומי','עבודה ותעסוקה',32.0823,34.8147,'בורסה, רמת גן',1,'11:00','איגוד העצמאים הצעירים','משמרת מחאה מול המשרדים. כל עצמאי/ת מוזמנ/ת.',85],
+ ['s4','הורים נגד מחסור בגננות','חינוך',31.7766,35.2055,'גן הוורדים, ירושלים',2,'18:00','הורים למען הגנים','מגיעים עם הילדים. יהיו פעילויות יצירה.',410],
+ ['s5','מחאה נגד זיהום האוויר במפרץ','סביבה',32.8177,34.9979,'כיכר פריז, חיפה',2,'17:30','נשימה נקייה חיפה','עצרת עם נאומים של רופאים ותושבים.',260],
+ ['s6','סטודנטים דורשים מעונות','דיור ויוקר המחיה',31.2518,34.7913,'שער האוניברסיטה, באר שבע',3,'12:00','אגודת הסטודנטים','הפגנה בהפסקת הצהריים, 45 דקות.',190],
+ ['s7','תושבים נגד סגירת המרפאה השכונתית','בריאות',32.3215,34.8532,'כיכר העצמאות, נתניה',4,'20:00','ועד שכונת דורה','מחאה שקטה עם נרות.',70],
+ ['s8','דייגים מוחים על סגירת המעגן','עבודה ותעסוקה',31.8014,34.6435,'נמל אשדוד',4,'07:00','ארגון הדייגים','שיירת סירות בכניסה לנמל.',45],
+ ['s9','שמירה על שונית האלמוגים','סביבה',29.5577,34.9519,'החוף הדרומי, אילת',5,'10:00','צוללים למען השונית','שרשרת אנושית לאורך החוף.',150],
+ ['s10','חופים חופשיים בכנרת','סביבה',32.7959,35.5309,'הטיילת, טבריה',6,'16:00','יואב מ.','פיקניק מחאה בחוף שנסגר.',95],
+ ['s11','שטח פתוח, לא מגדלים','קהילה ושכונה',31.973,34.7925,'גן העיר, ראשון לציון',7,'18:30','תושבים למען הגבעה','הליכה מהגן לשטח המיועד לבנייה.',130],
+ ['s12','הורים נגד צפיפות בכיתות','חינוך',31.898,35.0104,'עזריאלי, מודיעין',9,'19:00','הורים מודיעין','עצרת קצרה ומכתב לראש העיר.',60],
+ ['s13','תקציב מיגון לצפון','קהילה ושכונה',33.2073,35.5702,'כיכר צה״ל, קריית שמונה',2,'13:00','פורום תושבי קו העימות','עצרת ומשלחת למועצה.',220]
+].map(([id,title,cat,lat,lng,place,off,time,org,desc,going])=>({id,title,cat,lat,lng,place,date:dayOff(off),time,org,desc,going,owner:'seed',verified:true,reports:0,dur:2,confirms:[],rad:Math.round(Math.min(600,Math.max(150,going*1.2))/50)*50}));
+
+let store={user:null,mine:[],going:{},reported:{}};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s)store={...store,...s}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
+const all=()=>[...SEED,...store.mine];
+
+const endOf=p=>new Date(startOf(p).getTime()+(+p.dur||2)*36e5);
+function statusOf(p){
+  const n=new Date();
+  if(n>endOf(p))return'ended';
+  if(startOf(p)-n<=15*6e4)return'live';
+  return'soon';
+}
+const norm=t=>String(t).replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
+function findConflict(d){
+  const s=startOf(d),e=endOf(d);
+  return open().find(p=>p.id!==d.id&&p.verified&&startOf(p)<e&&s<endOf(p)&&map.distance([d.lat,d.lng],[p.lat,p.lng])<=CONFLICT_KM*1000);
+}
+const trusted=u=>store.mine.some(p=>p.owner===u.id&&p.verified);
+const open=()=>all().filter(p=>statusOf(p)!=='ended'&&!(p.reports>=3)).sort((a,b)=>startOf(a)-startOf(b));
+const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+function when(p){
+  if(statusOf(p)==='live')return'מתקיימת עכשיו';
+  const s=startOf(p),t=new Date();t.setHours(0,0,0,0);
+  const d=Math.round((new Date(s.getFullYear(),s.getMonth(),s.getDate())-t)/864e5);
+  const day=d===0?'היום':d===1?'מחר':`יום ${DAYS[s.getDay()]} ${s.getDate()}.${s.getMonth()+1}`;
+  return`${day} · ${p.time}`;
+}
+const goingCount=p=>p.going+(store.going[p.id]?1:0);
+let me=null;
+const km=p=>me?map.distance(me,[p.lat,p.lng])/1000:null;
+const kmTxt=p=>{const k=km(p);return k==null?'':k<1?`${Math.round(k*1000)} מ׳ ממך`:`${k.toFixed(k<10?1:0)} ק״מ ממך`};
+const color=s=>COLORS[[...s].reduce((a,c)=>a+c.charCodeAt(0),0)%COLORS.length];
+const initials=s=>s.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('');
+
+/* map */
+const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([31.6,34.95],8);
+/* ===== Google Maps: הדבק כאן את המפתח שלך (Map Tiles API) ===== */
+const GOOGLE_KEY='';
+/* ============================================================ */
+const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
+let sat=L.layerGroup([
+  L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}),
+  L.tileLayer(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}),
+  L.tileLayer(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,opacity:.7})
+]);
+let street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+let mode='sat';
+const tiles={on:(ev,fn)=>{sat.eachLayer(l=>l.on(ev,fn));street.on(ev,fn)}};
+sat.addTo(map);
+$('#layers').onclick=()=>{
+  if(mode==='sat'){map.removeLayer(sat);street.addTo(map);mode='street'}
+  else{map.removeLayer(street);sat.addTo(map);mode='sat'}
+  $('#layers').setAttribute('aria-label',mode==='sat'?'מעבר למפה רגילה':'מעבר למפת לוויין');
+  $('#layers').classList.toggle('in',mode==='street');
+  toast(mode==='sat'?'מפת לוויין':'מפה רגילה');
+  if(gOn)updateAttr();
+};
+let gOn=false;
+async function gSession(mapType,layerTypes){
+  const r=await fetch('https://tile.googleapis.com/v1/createSession?key='+encodeURIComponent(GOOGLE_KEY),{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({mapType,language:'he-IL',region:'IL',...(layerTypes?{layerTypes}:{})})});
+  const j=await r.json();if(!j.session)throw new Error(j.error?.message||'no session');return j.session;
+}
+function updateAttr(){
+  const l=mode==='sat'?sat:street,b=map.getBounds();
+  fetch(`https://tile.googleapis.com/tile/v1/viewport?session=${l._gs}&key=${encodeURIComponent(GOOGLE_KEY)}&zoom=${map.getZoom()}&north=${b.getNorth()}&south=${b.getSouth()}&east=${b.getEast()}&west=${b.getWest()}`)
+    .then(r=>r.json()).then(j=>{$('#gattr').textContent=j.copyright||''}).catch(()=>{});
+}
+async function initGoogle(){
+  try{
+    const[s1,s2]=await Promise.all([gSession('satellite',['layerRoadmap']),gSession('roadmap')]);
+    const mk=s=>{const t=L.tileLayer(`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${s}&key=${encodeURIComponent(GOOGLE_KEY)}`,{maxZoom:22,maxNativeZoom:21});t._gs=s;return t};
+    map.removeLayer(mode==='sat'?sat:street);
+    sat=mk(s1);street=mk(s2);
+    (mode==='sat'?sat:street).addTo(map);
+    gOn=true;document.body.classList.add('google');
+    map.attributionControl.remove();
+    updateAttr();map.on('moveend',updateAttr);
+  }catch(e){console.warn('Google tiles failed:',e);toast('החיבור לגוגל נכשל, מוצגת מפה חלופית')}
+}
+if(GOOGLE_KEY)initGoogle();
+const CITIES=[['תל אביב',32.08,34.78],['ירושלים',31.77,35.21],['חיפה',32.79,34.99],['באר שבע',31.25,34.79],['אילת',29.56,34.95],['נתניה',32.33,34.86],['אשדוד',31.8,34.65],['טבריה',32.79,35.53],['קריית שמונה',33.21,35.57],['מודיעין',31.9,35.01],['רמת גן',32.07,34.82],['ראשון לציון',31.96,34.8]];
+let tileErr=0,offline=false;
+tiles.on('tileerror',()=>{if(offline||++tileErr<3)return;offline=true;$('#map').classList.add('offline-grid');
+  CITIES.forEach(([n,a,b])=>L.marker([a,b],{interactive:false,icon:L.divIcon({className:'city',html:esc(n),iconSize:null})}).addTo(map));});
+const layer=L.layerGroup().addTo(map);
+const markers={};
+let meMarker,meCircle;
+
+function popupHtml(p){
+  const st=statusOf(p);
+  return`<span class="tag ${st==='live'?'live':''}">${esc(when(p))}</span>${p.verified?'':` <span class="tag pend">ממתינה לאימות ${(p.confirms||[]).length}/${CONFIRMS_NEEDED}</span>`}
+  <h3>${esc(p.title)}</h3>
+  <div class="meta"><span>${esc(p.place)}</span>${me?`<span>${esc(kmTxt(p))}</span>`:''}</div>
+  <div class="meta"><span>מארגנ/ת: <b>${esc(p.org)}</b></span><span>${goingCount(p)} מגיעים</span><span>רדיוס ${+p.rad||200} מ׳</span></div>
+  ${actsHtml(p)}`;
+}
+function actsHtml(p){
+  const g=store.going[p.id],r=store.reported[p.id];
+  const canConfirm=!p.verified&&p.owner!==store.user?.id&&!(p.confirms||[]).includes(store.user?.id);
+  return`<div class="acts">${canConfirm?`<button type="button" data-act="confirm" data-id="${esc(p.id)}">אני מאשר/ת שזו הפגנה אמיתית</button>`:''}<button type="button" data-act="go" data-id="${esc(p.id)}" class="${g?'on':''}">${g?'✓ מגיע/ה':'אני מגיע/ה'}</button>
+  <button type="button" data-act="nav" data-id="${esc(p.id)}">ניווט</button>
+  <button type="button" data-act="report" data-id="${esc(p.id)}" ${r?'disabled':''}>${r?'דווח':'דיווח'}</button></div>`;
+}
+const CLOSE_ZOOM=13; // מהזום הזה העיגול מוצג ברדיוס האמיתי במטרים
+let closeView=null;
+function drawMarkers(){
+  layer.clearLayers();
+  closeView=map.getZoom()>=CLOSE_ZOOM;
+  open().forEach(p=>{
+    const live=statusOf(p)==='live',mine=p.owner===store.user?.id,c=p.verified?(mine?'#b3121c':'#e5322d'):'#8a8f98';
+    const st={color:c,weight:mine?3:2,fillColor:c,fillOpacity:.28,dashArray:p.verified?null:'6 6',className:live?'live-ring':''};
+    const m=closeView?L.circle([p.lat,p.lng],{...st,radius:+p.rad||200}):L.circleMarker([p.lat,p.lng],{...st,radius:11});
+    m.bindPopup(()=>popupHtml(p),{maxWidth:300});
+    m.bindTooltip(p.title,{direction:'top',offset:[0,-8]});
+    m.addTo(layer);markers[p.id]=m;
+  });
+}
+map.on('zoomend',()=>{if((map.getZoom()>=CLOSE_ZOOM)!==closeView)drawMarkers()});
+
+/* location */
+let watchId=null,gpsOk=false,lastLocErr=null,flyNext=true;
+function setMe(ll,how){
+  const first=!me;me=L.latLng(ll);
+  if(meMarker){meMarker.setLatLng(me);meCircle.setLatLng(me)}
+  else{
+    meCircle=L.circle(me,{radius:NEAR_KM*1000,color:'#1769ff',weight:1,fillOpacity:.06,interactive:false}).addTo(map);
+    meMarker=L.marker(me,{interactive:false,icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[20,20],iconAnchor:[10,10]})}).addTo(map);
+  }
+  if(first||flyNext||how==='manual')map.flyTo(me,12,{duration:1.2});
+  flyNext=false;refresh();
+}
+const LOC_MSG={
+  '-1':'העמוד לא נפתח בחיבור מאובטח. איתור מיקום עובד רק ב-HTTPS או ב-localhost.',
+  0:'הדפדפן הזה לא תומך באיתור מיקום.',
+  1:'הגישה למיקום חסומה. לחצו על סמל המנעול ליד כתובת האתר ← מיקום ← אפשר, ואז על "נסו שוב". באייפון: הגדרות ← פרטיות ← שירותי מיקום ← Safari.',
+  2:'המכשיר לא מצליח לקבוע מיקום. ודאו ששירותי המיקום (GPS) פועלים.',
+  3:'איתור המיקום לקח יותר מדי זמן. נסו שוב או סמנו את המיקום ידנית.'
+};
+function showLocHelp(code){
+  show(`<h2>לא הצלחנו למצוא את המיקום שלך</h2><p class="sub">${esc(LOC_MSG[code]??LOC_MSG[3])}</p>
+  <div class="btns"><button class="btn" type="button" id="retryLoc">נסו שוב</button><button class="btn ghost" type="button" id="manualLoc">סימון על המפה</button></div>
+  <p class="note">המיקום נשאר במכשיר שלך ולא נשמר בשרת.</p>`);
+  $('#retryLoc').onclick=()=>{closeModal();locate(true)};
+  $('#manualLoc').onclick=()=>{closeModal();startPick('me')};
+}
+function locFail(code,fromBtn){
+  lastLocErr=code;
+  if(!me)$('#near').innerHTML='<strong>לא אותר מיקום</strong> · לחצו כאן';
+  if(fromBtn)showLocHelp(code);else toast('לא הצלחנו לאתר את המיקום שלך');
+}
+function locate(fromBtn){
+  flyNext=true;
+  if(me&&gpsOk&&fromBtn){map.flyTo(me,13);return}
+  if(!window.isSecureContext)return locFail(-1,fromBtn);
+  if(!navigator.geolocation)return locFail(0,fromBtn);
+  if(!me)$('#near').textContent='מאתר את המיקום שלך…';
+  let got=false,retried=false,failed=false;
+  const fail=c=>{if(got||failed)return;failed=true;locFail(c,fromBtn)};
+  const ok=pos=>{got=true;gpsOk=true;setMe([pos.coords.latitude,pos.coords.longitude],'gps')};
+  const bad=e=>{
+    if(got||failed)return;
+    if(e.code===3&&!retried){
+      retried=true;
+      try{navigator.geolocation.getCurrentPosition(ok,bad,{enableHighAccuracy:false,timeout:15000,maximumAge:600000})}catch(x){return fail(0)}
+      setTimeout(()=>fail(3),17000);return;
+    }
+    if(watchId!=null){try{navigator.geolocation.clearWatch(watchId)}catch(x){}watchId=null}
+    fail(e.code);
+  };
+  try{
+    if(watchId!=null)navigator.geolocation.clearWatch(watchId);
+    watchId=navigator.geolocation.watchPosition(ok,bad,{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
+  }catch(e){return fail(0)}
+  setTimeout(()=>{if(!got&&!retried)bad({code:3})},12000);
+}
+let pickFor='protest';
+function startPick(kind){
+  pickFor=kind;
+  $('#pickBar span').textContent=kind==='me'?'לחצו על המפה במקום שבו אתם נמצאים':'לחצו על המפה במקום ההפגנה';
+  document.body.classList.add('picking');
+}
+$('#locate').onclick=()=>locate(true);
+$('#near').onclick=()=>{if(!me)return showLocHelp(lastLocErr??3);filter='near';openSheet()};
+
+/* search */
+const q=$('#q');
+function match(p,t){return[p.title,p.place,p.cat,p.org].join(' ').toLowerCase().includes(t)}
+function renderResults(){
+  const t=q.value.trim().toLowerCase();
+  const r=$('#results');
+  if(!t){r.innerHTML='';return}
+  const hits=open().filter(p=>match(p,t)).slice(0,6);
+  r.innerHTML=hits.length?hits.map(p=>`<li><button type="button" data-act="fly" data-id="${esc(p.id)}"><b>${esc(p.title)}</b><small>${esc(p.place)} · ${esc(when(p))}</small></button></li>`).join(''):'<li class="none">לא נמצאו הפגנות</li>';
+}
+q.addEventListener('input',renderResults);
+$('#searchForm').addEventListener('submit',e=>{e.preventDefault();const b=$('#results button');if(b)b.click()});
+function fly(id){
+  const p=all().find(x=>x.id===id);if(!p)return;
+  closeSheet();closeModal();q.value='';renderResults();q.blur();
+  map.flyTo([p.lat,p.lng],15,{duration:1});
+  map.once('moveend',()=>markers[id]?.openPopup());
+}
+
+/* sheet */
+let filter='all';
+const FILTERS=[['all','הכל'],['near','קרוב אליי'],['today','היום'],['week','השבוע'],['live','עכשיו']];
+function listData(){
+  const t=q.value.trim().toLowerCase();
+  let l=open();
+  if(t)l=l.filter(p=>match(p,t));
+  if(filter==='near')l=l.filter(p=>km(p)!=null&&km(p)<=NEAR_KM).sort((a,b)=>km(a)-km(b));
+  if(filter==='today')l=l.filter(p=>p.date===dayOff(0));
+  if(filter==='week')l=l.filter(p=>p.date<=dayOff(7));
+  if(filter==='live')l=l.filter(p=>statusOf(p)==='live');
+  return l;
+}
+function renderSheet(){
+  $('#chips').innerHTML=FILTERS.map(([k,n])=>`<button type="button" data-filter="${k}" aria-pressed="${filter===k}">${n}</button>`).join('');
+  const l=listData();
+  $('#sheetTitle').textContent=`הפגנות פתוחות (${l.length})`;
+  $('#list').innerHTML=l.length?l.map(p=>{const st=statusOf(p);return`<li class="pc">
+    <div class="main">
+      <div><span class="tag ${st==='live'?'live':''}">${esc(when(p))}</span>${p.verified?'':` <span class="tag pend">ממתינה לאימות ${(p.confirms||[]).length}/${CONFIRMS_NEEDED}</span>`}</div>
+      <h3>${esc(p.title)}</h3>
+      <div class="meta"><span>${esc(p.place)}</span>${me?`<span>${esc(kmTxt(p))}</span>`:''}<span>${esc(p.cat)}</span><span>${goingCount(p)} מגיעים</span></div>
+      <p>${esc(p.desc)}</p>
+      <div class="acts"><button type="button" data-act="fly" data-id="${esc(p.id)}">הצג במפה</button>${actsHtml(p).replace('<div class="acts">','').replace(/<\/div>$/,'')}</div>
+    </div>
+    <aside class="side"><div class="av" style="background:${color(p.org)}">${esc(initials(p.org))}</div><b>${esc(p.org)}</b><small>${p.owner===store.user?.id?'ההפגנה שלך':'יוצר/ת ההפגנה'}</small>${p.verified?'<small class="ver">✓ מאומת/ת</small>':'<small>ממתינה לאימות</small>'}</aside>
+  </li>`}).join(''):'<li class="empty">אין הפגנות שמתאימות לסינון</li>';
+}
+function openSheet(){renderSheet();document.body.classList.add('sheet-open');$('#sheet').setAttribute('aria-hidden','false');setTimeout(()=>$('#closeSheet').focus(),350)}
+function closeSheet(){document.body.classList.remove('sheet-open');$('#sheet').setAttribute('aria-hidden','true')}
+$('#listBtn').onclick=openSheet;$('#closeSheet').onclick=closeSheet;$('#grab').onclick=closeSheet;$('#scrim').onclick=closeSheet;
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(b){filter=b.dataset.filter;renderSheet()}});
+let ty=null;
+$('#sheet').addEventListener('touchstart',e=>{if(e.target.closest('#list')&&$('#list').scrollTop>0)return;ty=e.touches[0].clientY},{passive:true});
+$('#sheet').addEventListener('touchend',e=>{if(ty!=null&&e.changedTouches[0].clientY-ty>90)closeSheet();ty=null});
+
+/* actions */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const id=b.dataset.id,p=all().find(x=>x.id===id);
+  const a=b.dataset.act;
+  if(a==='fly')return fly(id);
+  if(!p)return;
+  if(a==='go'){store.going[id]=!store.going[id];save();refresh();markers[id]?.isPopupOpen()&&markers[id].setPopupContent(popupHtml(p))}
+  if(a==='nav'){const u=`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;const w=window.open(u,'_blank','noopener');if(!w)toast('קישור ניווט: '+u)}
+  if(a==='confirm'){
+    if(!store.user)return showAuth('כדי לאשר הפגנה צריך חשבון מאומת');
+    p.confirms=[...(p.confirms||[]),store.user.id];
+    if(p.confirms.length>=CONFIRMS_NEEDED){p.verified=true;toast('ההפגנה אומתה')}else toast('האישור נרשם');
+    save();refresh();markers[id]?.isPopupOpen()&&markers[id].setPopupContent(popupHtml(p));return;
+  }
+  if(a==='report'){if(!store.user)return showAuth('כדי לדווח צריך חשבון מאומת');store.reported[id]=true;p.reports=(p.reports||0)+1;save();toast('תודה, הדיווח נשלח לבדיקה');refresh();markers[id]?.isPopupOpen()&&markers[id].setPopupContent(popupHtml(p))}
+});
+function refresh(){
+  drawMarkers();
+  const o=open();$('#count').textContent=o.length;
+  if(me){const n=o.filter(p=>km(p)<=NEAR_KM).length;$('#near').innerHTML=n?`<strong>${n} הפגנות</strong> ברדיוס ${NEAR_KM} ק״מ ממך`:`אין הפגנות ברדיוס ${NEAR_KM} ק״מ ממך`}
+  if(document.body.classList.contains('sheet-open'))renderSheet();
+  renderResults();
+}
+
+/* toast */
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3200)}
+
+/* account + create */
+const modal=$('#modal'),panel=$('#panel');
+const closeModal=()=>modal.classList.remove('open');
+modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(modal.classList.contains('open'))closeModal();else closeSheet()}});
+function show(html){panel.innerHTML=html;modal.classList.add('open');setTimeout(()=>panel.querySelector('input,button')?.focus(),50)}
+function setAcct(){const a=$('#acct');if(store.user){a.classList.add('in');a.textContent=initials(store.user.name)}}
+$('#acct').onclick=()=>store.user?showProfile():showAuth();
+
+let openedAt=0,pendingCode=null,pending=null;
+function showAuth(why){
+  openedAt=Date.now();
+  show(`<h2>פתיחת חשבון</h2><p class="sub">${esc(why||'כדי לפתוח או לעדכן הפגנה צריך חשבון מאומת בטלפון')}</p>
+  <form class="f" id="authF" novalidate>
+    <label>שם לתצוגה (אדם או ארגון)<input name="name" required maxlength="40" autocomplete="nickname"></label>
+    <label>מספר טלפון<input name="phone" type="tel" inputmode="tel" placeholder="05X-XXXXXXX" required autocomplete="tel"></label>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="err" id="err"></p>
+    <div class="btns"><button class="btn" type="submit">שליחת קוד אימות</button><button class="btn ghost" type="button" data-close>ביטול</button></div>
+  </form><p class="note">מספר הטלפון לא מוצג לאף אחד. הוא משמש רק לאימות ולמניעת בוטים.</p>`);
+  $('#authF').onsubmit=e=>{
+    e.preventDefault();const f=new FormData(e.target),err=$('#err');
+    if(f.get('website')||Date.now()-openedAt<2500){err.textContent='משהו השתבש, נסו שוב בעוד רגע';return}
+    const name=f.get('name').trim(),phone=f.get('phone').replace(/\D/g,'');
+    if(name.length<2)return err.textContent='צריך שם של לפחות 2 תווים';
+    if(!/^05\d{8}$/.test(phone))return err.textContent='מספר נייד ישראלי לא תקין';
+    pending={name,phone};pendingCode=String(1000+Math.floor(Math.random()*9000));
+    showVerify();
+  };
+}
+function showVerify(){
+  show(`<h2>הזנת קוד</h2><p class="sub">שלחנו SMS ל־${esc(pending.phone.slice(0,3))}-•••${esc(pending.phone.slice(-3))}</p>
+  <form class="f" id="verF"><label>קוד בן 4 ספרות<input name="code" inputmode="numeric" maxlength="4" autocomplete="one-time-code" required></label>
+  <p class="err" id="err"></p><div class="btns"><button class="btn" type="submit">אימות</button><button class="btn ghost" type="button" data-close>ביטול</button></div></form>
+  <p class="note">בגרסת הדגמה אין SMS אמיתי. הקוד שלך: <b>${pendingCode}</b></p>`);
+  $('#verF').onsubmit=e=>{e.preventDefault();
+    if(new FormData(e.target).get('code')!==pendingCode)return $('#err').textContent='קוד שגוי';
+    store.user={id:'u'+Date.now().toString(36),name:pending.name,phoneEnd:pending.phone.slice(-3),created:[],since:Date.now()};
+    save();setAcct();toast('החשבון אומת');showProfile();};
+}
+function showProfile(){
+  const mine=store.mine.filter(p=>p.owner===store.user.id);
+  show(`<h2>${esc(store.user.name)}</h2><p class="sub">חשבון מאומת · טלפון שמסתיים ב־${esc(store.user.phoneEnd)}</p>
+  <button class="btn" type="button" id="newP" style="width:100%">+ פתיחת הפגנה חדשה</button>
+  <h3 style="margin:18px 0 0;font-size:17px">ההפגנות שלי</h3>
+  ${mine.length?`<ul class="mine">${mine.map(p=>`<li><span>${esc(p.title)}<br><small style="color:var(--mute)">${esc(when(p))}</small></span><button type="button" data-edit="${esc(p.id)}">עריכה</button><button type="button" data-del="${esc(p.id)}">מחיקה</button></li>`).join('')}</ul>`:'<p class="sub" style="margin-top:6px">עוד לא פתחת הפגנות</p>'}
+  <div class="btns"><button class="btn ghost" type="button" data-close>סגירה</button><button class="btn ghost" type="button" id="logout">התנתקות</button></div>`);
+  $('#newP').onclick=()=>showForm();
+  $('#logout').onclick=()=>{store.user=null;save();const a=$('#acct');a.classList.remove('in');a.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';closeModal();refresh()};
+  panel.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>showForm(store.mine.find(p=>p.id===b.dataset.edit)));
+  panel.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
+    if(b.dataset.sure){store.mine=store.mine.filter(p=>p.id!==b.dataset.del);save();refresh();showProfile();toast('ההפגנה נמחקה')}
+    else{b.dataset.sure=1;b.textContent='בטוח? לחצו שוב';b.style.background='var(--red)';b.style.color='#fff'}
+  });
+}
+panel.addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeModal()});
+
+let draft=null,tmp=null;
+function setTmp(ll){
+  if(tmp){tmp.setLatLng(ll);tmp.setRadius(+draft.rad||200)}
+  else tmp=L.circle(ll,{radius:+draft.rad||200,color:'#14161b',weight:2,dashArray:'4 4',fillColor:'#e5322d',fillOpacity:.25,interactive:false}).addTo(map);
+}
+/* חיפוש כתובות: Google Geocoding אם יש מפתח, אחרת Nominatim (OSM), ובלי רשת – רשימת ערים */
+async function geocode(t){
+  try{
+    if(GOOGLE_KEY){
+      const j=await (await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(t)}&region=il&language=iw&components=country:IL&key=${encodeURIComponent(GOOGLE_KEY)}`)).json();
+      if(j.status==='OK')return j.results.slice(0,6).map(x=>({name:x.formatted_address,lat:x.geometry.location.lat,lng:x.geometry.location.lng}));
+      if(j.status==='ZERO_RESULTS')return[];
+    }
+    const j=await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=il&accept-language=he&limit=6&q=${encodeURIComponent(t)}`)).json();
+    return j.map(x=>({name:x.display_name,lat:+x.lat,lng:+x.lon}));
+  }catch(e){
+    return CITIES.filter(([n])=>n.includes(t)||t.includes(n)).map(([n,a,b])=>({name:n+' (מרכז העיר)',lat:a,lng:b}));
+  }
+}
+function showForm(edit){
+  if(!store.user)return showAuth();
+  if(edit!==undefined||!draft)draft=edit?{...edit}:{title:'',cat:CATS[0],date:dayOff(1),time:'18:00',dur:2,rad:200,place:'',desc:'',org:store.user.name,lat:null,lng:null};
+  openedAt=Date.now();
+  show(`<h2>${draft.id?'עריכת הפגנה':'הפגנה חדשה'}</h2><p class="sub">הפרטים יופיעו במפה ובשם המארגנ/ת שתבחרו</p>
+  <form class="f" id="pf" novalidate>
+    <label>כותרת<input name="title" maxlength="70" required value="${esc(draft.title)}"></label>
+    <label>נושא<select name="cat">${CATS.map(c=>`<option ${c===draft.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
+    <div class="row"><label>תאריך<input name="date" type="date" min="${dayOff(0)}" max="${dayOff(60)}" value="${esc(draft.date)}" required></label><label>שעה<input name="time" type="time" value="${esc(draft.time)}" required></label></div>
+    <label>משך משוער<select name="dur">${[1,2,3,4,6].map(h=>`<option value="${h}" ${+draft.dur===h?'selected':''}>${h===1?'שעה':h===2?'שעתיים':h+' שעות'}</option>`).join('')}</select></label>
+    <label>מקום (כתובת או נקודת ציון)<input name="place" maxlength="80" required value="${esc(draft.place)}"></label>
+    <label for="addrQ">חיפוש המיקום המדויק</label>
+    <div class="addr"><input id="addrQ" type="search" placeholder="כתובת או מקום, למשל: כיכר רבין תל אביב" autocomplete="off"><button class="btn ghost" type="button" id="addrBtn">חיפוש</button></div>
+    <ul class="addrres" id="addrRes"></ul>
+    <div class="pick"><span id="pickTxt">${draft.lat?`נבחר מיקום: ${draft.lat.toFixed(4)}, ${draft.lng.toFixed(4)}`:'עוד לא נבחר מיקום במפה'}</span><button class="btn ghost" type="button" id="pickBtn">${draft.lat?'שינוי':'בחירה במפה'}</button></div>
+    <label>רדיוס ההפגנה<select name="rad">${[100,200,300,500,1000].map(r=>`<option value="${r}" ${+draft.rad===r?'selected':''}>${r<1000?r+' מטר':'ק״מ'}</option>`).join('')}</select></label>
+    <label>שם המארגנ/ת שיוצג<input name="org" maxlength="40" required value="${esc(draft.org)}"></label>
+    <label>פרטים<textarea name="desc" maxlength="400">${esc(draft.desc)}</textarea></label>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="err" id="err"></p>
+    <div class="btns"><button class="btn" type="submit">${draft.id?'שמירת שינויים':'פרסום ההפגנה'}</button><button class="btn ghost" type="button" data-close>ביטול</button></div>
+  </form>`);
+  const f=$('#pf');
+  const grab=()=>{const d=new FormData(f);['title','cat','date','time','place','org','desc'].forEach(k=>draft[k]=String(d.get(k)||'').trim());draft.dur=+d.get('dur')||2;draft.rad=+d.get('rad')||200};
+  f.rad.onchange=()=>{draft.rad=+f.rad.value;tmp?.setRadius(draft.rad)};
+  const aq=$('#addrQ'),ar=$('#addrRes');
+  const runSearch=async()=>{
+    const t=aq.value.trim();if(t.length<2)return;
+    ar.innerHTML='<li class="msg">מחפש…</li>';
+    const r=await geocode(t);
+    if(!r.length){ar.innerHTML='<li class="msg">לא נמצא. נסו ניסוח אחר או סמנו על המפה</li>';return}
+    ar.innerHTML=r.map((x,i)=>`<li><button type="button" data-i="${i}">${esc(x.name)}</button></li>`).join('');
+    ar.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+      const x=r[+b.dataset.i];draft.lat=x.lat;draft.lng=x.lng;
+      if(!f.place.value.trim())f.place.value=x.name.split(',').slice(0,2).join(',').trim();
+      $('#pickTxt').textContent='נבחר: '+x.name;ar.innerHTML='';
+      setTmp([x.lat,x.lng]);map.setView([x.lat,x.lng],16);
+    });
+  };
+  $('#addrBtn').onclick=runSearch;
+  aq.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch()}});
+  $('#pickBtn').onclick=()=>{grab();closeModal();closeSheet();startPick('protest');if(draft.lat)map.flyTo([draft.lat,draft.lng],15)};
+  f.onsubmit=e=>{
+    e.preventDefault();grab();const err=$('#err');
+    if(new FormData(f).get('website')||Date.now()-openedAt<4000)return err.textContent='רגע, מלאו את הטופס בקצב אנושי ונסו שוב';
+    if(draft.title.length<6)return err.textContent='כותרת קצרה מדי';
+    if(!draft.place)return err.textContent='חסר מקום';
+    if(!draft.lat)return err.textContent='בחרו את המיקום על המפה';
+    const s=startOf(draft);
+    if(s<new Date(Date.now()-36e5))return err.textContent='המועד כבר עבר';
+    if(s>new Date(Date.now()+60*864e5))return err.textContent='אפשר לפרסם עד 60 יום קדימה';
+    const u=store.user;u.created=(u.created||[]).filter(t=>Date.now()-t<864e5);
+    if(!draft.id&&u.created.length>=3)return err.textContent='אפשר לפתוח עד 3 הפגנות ביממה';
+    const dup=open().find(p=>p.id!==draft.id&&norm(p.title)===norm(draft.title));
+    if(dup)return err.textContent='כבר קיימת הפגנה פתוחה עם אותה כותרת';
+    const c=findConflict(draft);
+    if(c){err.innerHTML=`יש הפגנה מאומתת בזמן חופף ברדיוס ${CONFLICT_KM} ק״מ: <b>${esc(c.title)}</b>, ${esc(c.place)}, ${esc(when(c))}. בחרו זמן או מקום אחר, או הצטרפו אליה. <button type="button" class="btn ghost" data-act="fly" data-id="${esc(c.id)}" style="min-height:36px;margin-top:6px">הצגת ההפגנה</button>`;return}
+    if(!draft.id&&!trusted(u)&&open().some(p=>p.owner===u.id&&!p.verified))return err.textContent='לחשבון חדש מותרת הפגנה אחת שממתינה לאימות. אחרי שתאומת תוכלו לפתוח עוד';
+    let newPending=false;
+    if(draft.id){const i=store.mine.findIndex(p=>p.id===draft.id);store.mine[i]={...store.mine[i],...draft}}
+    else{newPending=!trusted(u);store.mine.push({...draft,id:'p'+Date.now().toString(36),owner:u.id,going:0,verified:!newPending,confirms:[],reports:0});u.created.push(Date.now())}
+    const ll=[draft.lat,draft.lng],wasEdit=!!draft.id;
+    draft=null;if(tmp){tmp.remove();tmp=null}
+    save();refresh();closeModal();map.flyTo(ll,14);toast(wasEdit?'השינויים נשמרו':newPending?`פורסמה כממתינה לאימות – נדרשים ${CONFIRMS_NEEDED} אישורים`:'ההפגנה פורסמה במפה');
+  };
+}
+map.on('click',e=>{
+  if(!document.body.classList.contains('picking'))return;
+  if(pickFor==='me'){document.body.classList.remove('picking');setMe(e.latlng,'manual');toast('המיקום עודכן');return}
+  draft.lat=e.latlng.lat;draft.lng=e.latlng.lng;
+  setTmp(e.latlng);
+  document.body.classList.remove('picking');showForm();
+});
+$('#cancelPick').onclick=()=>{document.body.classList.remove('picking');if(pickFor==='protest')showForm()};
+
+setAcct();refresh();locate(false);
+setInterval(refresh,60000);
+}
+</script>
+</body>
+</html>
