@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>מפת הפגנות</title>
-<meta name="claude:search" content="Hebrew right-to-left web app showing protests on a full-screen map of Israel, centred on the visitor's location with nearby protests highlighted. A bottom search bar filters protests, a side button slides up a sheet listing every open protest with its organiser, and an account button lets verified users open and edit protests. Opens on a clean street map with a toggle to satellite view. Looks like a modern mobile map app with translucent red circles sized to each protest's radius and a dark glass dock.">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<meta name="claude:search" content="Hebrew right-to-left web app showing protests on a full-screen map of Israel, centred on the visitor's location with nearby protests highlighted. A bottom search bar filters protests, a side button slides up a sheet listing every open protest with its organiser, and an account button lets verified users open and edit protests. Opens on a clean vector street map with a toggle to satellite view. Looks like a modern mobile map app with translucent red circles sized to each protest's radius and a dark glass dock.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap">
 <style>
@@ -163,16 +163,12 @@ body.picking #pickBar{display:flex}
 body.picking #map{cursor:crosshair}
 #pickBar span{flex:1}
 #pickBar button{border:0;border-radius:10px;padding:8px 12px;background:var(--bg);color:var(--ink);min-height:40px}
-#gbrand{display:none;position:fixed;bottom:82px;inset-inline-end:14px;z-index:550;font-size:11px;color:#fff;text-shadow:0 1px 2px #000;gap:6px;align-items:center;direction:ltr;pointer-events:none}
-body.google #gbrand{display:flex}
-#gbrand b{font:700 15px Arial,sans-serif}
 #toast{position:fixed;bottom:100px;left:50%;transform:translate(-50%,20px);z-index:1300;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;opacity:0;transition:.3s;pointer-events:none;max-width:90vw;text-align:center;font-size:15px}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 </style>
 <div id="modal" role="dialog" aria-modal="true"><div class="panel" id="panel"></div></div>
 <div id="pickBar"><span>לחצו על המפה במקום ההפגנה</span><button id="cancelPick" type="button">ביטול</button></div>
 <div id="toast" role="status"></div>
-<div id="gbrand"><b>Google</b><span id="gattr"></span></div>
 
 <style>
 .pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--red);border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35)}
@@ -190,17 +186,19 @@ body.google #gbrand{display:flex}
 @keyframes ring{from{transform:scale(.6);opacity:1}to{transform:scale(1.4);opacity:0}}
 .me{width:20px;height:20px;border-radius:50%;background:var(--me);border:3px solid #fff;box-shadow:0 0 0 8px rgba(23,105,255,.25)}
 .city{background:none;border:0;box-shadow:none;color:var(--mute);font:600 13px Heebo,sans-serif;white-space:nowrap}
-.leaflet-container{font:inherit;background:var(--bg)}
-.leaflet-popup-content-wrapper{border-radius:16px;background:var(--card);color:var(--ink)}
-.leaflet-popup-tip{background:var(--card)}
-.leaflet-popup-content{margin:14px 16px;min-width:220px;font-size:15px;line-height:1.45}
-.leaflet-popup-content h3{margin:0 0 4px;font-size:17px}
-.leaflet-popup-content .acts{margin-top:8px}
+.maplibregl-map{font:inherit}
+.maplibregl-popup-content{border-radius:16px;background:var(--card);color:var(--ink);padding:14px 16px;min-width:220px;font:15px/1.45 Heebo,system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.25)}
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip{border-top-color:var(--card)}
+.maplibregl-popup-anchor-top .maplibregl-popup-tip{border-bottom-color:var(--card)}
+.maplibregl-popup-close-button{font-size:22px;width:36px;height:36px;color:var(--mute)}
+.maplibregl-popup-content h3{margin:0 0 4px;font-size:17px;padding-inline-end:24px}
+.maplibregl-popup-content .acts{margin-top:8px}
+.maplibregl-ctrl-attrib{font-size:11px}
 .offline-grid{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:40px 40px}
 .sample{font-size:12px;color:var(--mute)}
 </style>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -249,7 +247,7 @@ function statusOf(p){
 const norm=t=>String(t).replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
 function findConflict(d){
   const s=startOf(d),e=endOf(d);
-  return open().find(p=>p.id!==d.id&&p.verified&&startOf(p)<e&&s<endOf(p)&&map.distance([d.lat,d.lng],[p.lat,p.lng])<=CONFLICT_KM*1000);
+  return open().find(p=>p.id!==d.id&&p.verified&&startOf(p)<e&&s<endOf(p)&&dist([d.lat,d.lng],[p.lat,p.lng])<=CONFLICT_KM*1000);
 }
 const trusted=u=>store.mine.some(p=>p.owner===u.id&&p.verified);
 const open=()=>all().filter(p=>statusOf(p)!=='ended'&&!(p.reports>=3)).sort((a,b)=>startOf(a)-startOf(b));
@@ -263,64 +261,91 @@ function when(p){
 }
 const goingCount=p=>p.going+(store.going[p.id]?1:0);
 let me=null;
-const km=p=>me?map.distance(me,[p.lat,p.lng])/1000:null;
+const km=p=>me?dist(me,[p.lat,p.lng])/1000:null;
 const kmTxt=p=>{const k=km(p);return k==null?'':k<1?`${Math.round(k*1000)} מ׳ ממך`:`${k.toFixed(k<10?1:0)} ק״מ ממך`};
 const color=s=>COLORS[[...s].reduce((a,c)=>a+c.charCodeAt(0),0)%COLORS.length];
 const initials=s=>s.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('');
 
-/* map */
-const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([31.6,34.95],8);
-/* ===== Google Maps: הדבק כאן את המפתח שלך (Map Tiles API) ===== */
-const GOOGLE_KEY='';
-/* ============================================================ */
-const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
-let sat=L.layerGroup([
-  L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}),
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20})
-]);
-let street=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'});
-let mode='street';
-const tiles={on:(ev,fn)=>{sat.eachLayer(l=>l.on(ev,fn));street.on(ev,fn)}};
-street.addTo(map);
-$('#layers').onclick=()=>{
-  if(mode==='sat'){map.removeLayer(sat);street.addTo(map);mode='street'}
-  else{map.removeLayer(street);sat.addTo(map);mode='sat'}
-  $('#layers').setAttribute('aria-label',mode==='sat'?'מעבר למפה רגילה':'מעבר למפת לוויין');
-  $('#layers').classList.toggle('in',mode==='street');
-  toast(mode==='sat'?'מפת לוויין':'מפה רגילה');
-  if(gOn)updateAttr();
-};
-let gOn=false;
-async function gSession(mapType,layerTypes){
-  const r=await fetch('https://tile.googleapis.com/v1/createSession?key='+encodeURIComponent(GOOGLE_KEY),{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({mapType,language:'he-IL',region:'IL',...(layerTypes?{layerTypes}:{})})});
-  const j=await r.json();if(!j.session)throw new Error(j.error?.message||'no session');return j.session;
-}
-function updateAttr(){
-  const l=mode==='sat'?sat:street,b=map.getBounds();
-  fetch(`https://tile.googleapis.com/tile/v1/viewport?session=${l._gs}&key=${encodeURIComponent(GOOGLE_KEY)}&zoom=${map.getZoom()}&north=${b.getNorth()}&south=${b.getSouth()}&east=${b.getEast()}&west=${b.getWest()}`)
-    .then(r=>r.json()).then(j=>{$('#gattr').textContent=j.copyright||''}).catch(()=>{});
-}
-async function initGoogle(){
-  try{
-    const[s1,s2]=await Promise.all([gSession('satellite',['layerRoadmap']),gSession('roadmap')]);
-    const mk=s=>{const t=L.tileLayer(`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${s}&key=${encodeURIComponent(GOOGLE_KEY)}`,{maxZoom:22,maxNativeZoom:21});t._gs=s;return t};
-    map.removeLayer(mode==='sat'?sat:street);
-    sat=mk(s1);street=mk(s2);
-    (mode==='sat'?sat:street).addTo(map);
-    gOn=true;document.body.classList.add('google');
-    map.attributionControl.remove();
-    updateAttr();map.on('moveend',updateAttr);
-  }catch(e){console.warn('Google tiles failed:',e);toast('החיבור לגוגל נכשל, מוצגת מפה חלופית')}
-}
-if(GOOGLE_KEY)initGoogle();
+/* map: MapLibre + OpenFreeMap (חינם, בלי מפתח ובלי הגבלה), לוויין Esri בכפתור השכבות */
 const CITIES=[['תל אביב',32.08,34.78],['ירושלים',31.77,35.21],['חיפה',32.79,34.99],['באר שבע',31.25,34.79],['אילת',29.56,34.95],['נתניה',32.33,34.86],['אשדוד',31.8,34.65],['טבריה',32.79,35.53],['קריית שמונה',33.21,35.57],['מודיעין',31.9,35.01],['רמת גן',32.07,34.82],['ראשון לציון',31.96,34.8]];
-let tileErr=0,offline=false;
-tiles.on('tileerror',()=>{if(offline||++tileErr<3)return;offline=true;$('#map').classList.add('offline-grid');
-  CITIES.forEach(([n,a,b])=>L.marker([a,b],{interactive:false,icon:L.divIcon({className:'city',html:esc(n),iconSize:null})}).addTo(map));});
-const layer=L.layerGroup().addTo(map);
-const markers={};
-let meMarker,meCircle;
+function dist(a,b){const t=Math.PI/180,dl=(b[0]-a[0])*t,dg=(b[1]-a[1])*t;const h=Math.sin(dl/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dg/2)**2;return 2*6371008.8*Math.asin(Math.sqrt(h))}
+try{maplibregl.setRTLTextPlugin('https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.3.0/dist/mapbox-gl-rtl-text.js',true)}catch(e){}
+const STYLE='https://tiles.openfreemap.org/styles/liberty';
+const map=new maplibregl.Map({container:'map',style:STYLE,center:[34.95,31.6],zoom:6.6,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false});
+map.touchZoomRotate.disableRotation();
+let styleOk=false,layersReady=false,mode='street';
+function goFallback(){
+  if(styleOk)return;styleOk=true;
+  map.setStyle({version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#000','background-opacity':0}}]});
+  $('#map').classList.add('offline-grid');
+  CITIES.forEach(([n,a,b])=>{const el=document.createElement('div');el.className='city';el.textContent=n;new maplibregl.Marker({element:el}).setLngLat([b,a]).addTo(map)});
+}
+map.on('error',()=>{if(!styleOk&&!map.isStyleLoaded())goFallback()});
+setTimeout(()=>{if(!styleOk)goFallback()},10000);
+map.on('style.load',()=>{styleOk=true;setupLayers()});
+
+const MPP22=78271.517*Math.cos(31.5*Math.PI/180)/2**22; // מטרים לפיקסל בזום 22 בקו הרוחב של ישראל
+const metersPx=m=>['interpolate',['exponential',2],['zoom'],0,0,22,['/',m,MPP22]];
+const EMPTY={type:'FeatureCollection',features:[]};
+const COL=['case',['!',['get','verified']],'#8a8f98',['get','mine'],'#b3121c','#e5322d'];
+const CLOSE_ZOOM=13; // מהזום הזה העיגול מוצג ברדיוס האמיתי במטרים
+function setupLayers(){
+  const layers=map.getStyle().layers||[];
+  const firstSym=(layers.find(l=>l.type==='symbol')||{}).id;
+  layers.forEach(l=>{if(l.type==='symbol'&&JSON.stringify(l.layout?.['text-field']||'').includes('name'))try{map.setLayoutProperty(l.id,'text-field',['coalesce',['get','name:he'],['get','name']])}catch(e){}});
+  if(firstSym&&!map.getSource('sat')){
+    map.addSource('sat',{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'});
+    map.addLayer({id:'sat',type:'raster',source:'sat',layout:{visibility:mode==='sat'?'visible':'none'}},firstSym);
+  }
+  ['me','protests','draft'].forEach(id=>{if(!map.getSource(id))map.addSource(id,{type:'geojson',data:EMPTY})});
+  const add=l=>{if(!map.getLayer(l.id))map.addLayer(l)};
+  add({id:'me-range',type:'circle',source:'me',paint:{'circle-radius':metersPx(NEAR_KM*1000),'circle-color':'#1769ff','circle-opacity':.06,'circle-stroke-color':'#1769ff','circle-stroke-width':1,'circle-stroke-opacity':.5,'circle-pitch-alignment':'map'}});
+  add({id:'p-dot',type:'circle',source:'protests',maxzoom:CLOSE_ZOOM,paint:{'circle-radius':10,'circle-color':COL,'circle-opacity':.35,'circle-stroke-color':COL,'circle-stroke-width':['case',['get','mine'],3,2]}});
+  add({id:'p-area',type:'circle',source:'protests',minzoom:CLOSE_ZOOM,paint:{'circle-radius':metersPx(['get','rad']),'circle-color':COL,'circle-opacity':.28,'circle-stroke-color':COL,'circle-stroke-width':['case',['get','mine'],3,2],'circle-pitch-alignment':'map'}});
+  add({id:'p-live',type:'circle',source:'protests',filter:['==',['get','live'],true],paint:{'circle-radius':14,'circle-opacity':0,'circle-stroke-color':'#e5322d','circle-stroke-width':3}});
+  add({id:'draft-area',type:'circle',source:'draft',paint:{'circle-radius':metersPx(['get','rad']),'circle-color':'#e5322d','circle-opacity':.22,'circle-stroke-color':'#14161b','circle-stroke-width':2,'circle-pitch-alignment':'map'}});
+  add({id:'me-dot',type:'circle',source:'me',paint:{'circle-radius':8,'circle-color':'#1769ff','circle-stroke-color':'#fff','circle-stroke-width':3}});
+  if(!layersReady){
+    layersReady=true;
+    ['p-dot','p-area','p-live'].forEach(l=>{
+      map.on('click',l,e=>{if(document.body.classList.contains('picking'))return;openPopup(e.features[0].properties.id)});
+      map.on('mouseenter',l,()=>map.getCanvas().style.cursor='pointer');
+      map.on('mouseleave',l,()=>map.getCanvas().style.cursor='');
+    });
+  }
+  pushData();
+}
+const pt=(ll,props={})=>({type:'Feature',geometry:{type:'Point',coordinates:[ll[1],ll[0]]},properties:props});
+function pushData(){
+  if(!map.getSource('protests'))return;
+  map.getSource('protests').setData({type:'FeatureCollection',features:open().map(p=>pt([p.lat,p.lng],{id:p.id,verified:!!p.verified,mine:!!store.user&&p.owner===store.user.id,live:statusOf(p)==='live',rad:+p.rad||200}))});
+  map.getSource('me').setData(me?{type:'FeatureCollection',features:[pt(me)]}:EMPTY);
+  map.getSource('draft').setData(tmpOn&&draft?.lat?{type:'FeatureCollection',features:[pt([draft.lat,draft.lng],{rad:+draft.rad||200})]}:EMPTY);
+}
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  const pulse=()=>{
+    if(map.getLayer('p-live')){const k=(performance.now()%1600)/1600;map.setPaintProperty('p-live','circle-radius',10+k*18);map.setPaintProperty('p-live','circle-stroke-opacity',1-k)}
+    setTimeout(()=>requestAnimationFrame(pulse),40);
+  };pulse();
+}
+$('#layers').onclick=()=>{
+  if(!map.getLayer('sat'))return toast('תמונות לוויין לא זמינות כאן');
+  mode=mode==='sat'?'street':'sat';
+  map.setLayoutProperty('sat','visibility',mode==='sat'?'visible':'none');
+  $('#layers').setAttribute('aria-label',mode==='sat'?'מעבר למפה רגילה':'מעבר למפת לוויין');
+  $('#layers').classList.toggle('in',mode==='sat');
+  toast(mode==='sat'?'מפת לוויין':'מפה רגילה');
+};
+let popup=null,popupId=null;
+function openPopup(id){
+  const p=all().find(x=>x.id===id);if(!p)return;
+  if(popup)popup.remove();
+  popupId=id;
+  const pp=new maplibregl.Popup({maxWidth:'300px',offset:14,focusAfterOpen:false}).setLngLat([p.lng,p.lat]).setHTML(popupHtml(p)).addTo(map);
+  pp.on('close',()=>{if(popup===pp){popup=null;popupId=null}});
+  popup=pp;
+}
+function refreshPopup(id){if(popup&&popupId===id){const p=all().find(x=>x.id===id);if(p)popup.setHTML(popupHtml(p))}}
 
 function popupHtml(p){
   const st=statusOf(p);
@@ -337,32 +362,13 @@ function actsHtml(p){
   <button type="button" data-act="nav" data-id="${esc(p.id)}">ניווט</button>
   <button type="button" data-act="report" data-id="${esc(p.id)}" ${r?'disabled':''}>${r?'דווח':'דיווח'}</button></div>`;
 }
-const CLOSE_ZOOM=13; // מהזום הזה העיגול מוצג ברדיוס האמיתי במטרים
-let closeView=null;
-function drawMarkers(){
-  layer.clearLayers();
-  closeView=map.getZoom()>=CLOSE_ZOOM;
-  open().forEach(p=>{
-    const live=statusOf(p)==='live',mine=p.owner===store.user?.id,c=p.verified?(mine?'#b3121c':'#e5322d'):'#8a8f98';
-    const st={color:c,weight:mine?3:2,fillColor:c,fillOpacity:.28,dashArray:p.verified?null:'6 6',className:live?'live-ring':''};
-    const m=closeView?L.circle([p.lat,p.lng],{...st,radius:+p.rad||200}):L.circleMarker([p.lat,p.lng],{...st,radius:11});
-    m.bindPopup(()=>popupHtml(p),{maxWidth:300});
-    m.bindTooltip(p.title,{direction:'top',offset:[0,-8]});
-    m.addTo(layer);markers[p.id]=m;
-  });
-}
-map.on('zoomend',()=>{if((map.getZoom()>=CLOSE_ZOOM)!==closeView)drawMarkers()});
+function drawMarkers(){pushData()}
 
 /* location */
 let watchId=null,gpsOk=false,lastLocErr=null,flyNext=true;
 function setMe(ll,how){
-  const first=!me;me=L.latLng(ll);
-  if(meMarker){meMarker.setLatLng(me);meCircle.setLatLng(me)}
-  else{
-    meCircle=L.circle(me,{radius:NEAR_KM*1000,color:'#1769ff',weight:1,fillOpacity:.06,interactive:false}).addTo(map);
-    meMarker=L.marker(me,{interactive:false,icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[20,20],iconAnchor:[10,10]})}).addTo(map);
-  }
-  if(first||flyNext||how==='manual')map.flyTo(me,12,{duration:1.2});
+  const first=!me;me=[+ll[0],+ll[1]];
+  if(first||flyNext||how==='manual')map.flyTo({center:[me[1],me[0]],zoom:12.5,duration:1200});
   flyNext=false;refresh();
 }
 const LOC_MSG={
@@ -386,7 +392,7 @@ function locFail(code,fromBtn){
 }
 function locate(fromBtn){
   flyNext=true;
-  if(me&&gpsOk&&fromBtn){map.flyTo(me,13);return}
+  if(me&&gpsOk&&fromBtn){map.flyTo({center:[me[1],me[0]],zoom:13});return}
   if(!window.isSecureContext)return locFail(-1,fromBtn);
   if(!navigator.geolocation)return locFail(0,fromBtn);
   if(!me)$('#near').textContent='מאתר את המיקום שלך…';
@@ -433,8 +439,8 @@ $('#searchForm').addEventListener('submit',e=>{e.preventDefault();const b=$('#re
 function fly(id){
   const p=all().find(x=>x.id===id);if(!p)return;
   closeSheet();closeModal();q.value='';renderResults();q.blur();
-  map.flyTo([p.lat,p.lng],15,{duration:1});
-  map.once('moveend',()=>markers[id]?.openPopup());
+  map.flyTo({center:[p.lng,p.lat],zoom:15,duration:1000});
+  map.once('moveend',()=>openPopup(id));
 }
 
 /* sheet */
@@ -480,15 +486,15 @@ document.addEventListener('click',e=>{
   const a=b.dataset.act;
   if(a==='fly')return fly(id);
   if(!p)return;
-  if(a==='go'){store.going[id]=!store.going[id];save();refresh();markers[id]?.isPopupOpen()&&markers[id].setPopupContent(popupHtml(p))}
+  if(a==='go'){store.going[id]=!store.going[id];save();refresh();refreshPopup(id)}
   if(a==='nav'){const u=`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;const w=window.open(u,'_blank','noopener');if(!w)toast('קישור ניווט: '+u)}
   if(a==='confirm'){
     if(!store.user)return showAuth('כדי לאשר הפגנה צריך חשבון מאומת');
     p.confirms=[...(p.confirms||[]),store.user.id];
     if(p.confirms.length>=CONFIRMS_NEEDED){p.verified=true;toast('ההפגנה אומתה')}else toast('האישור נרשם');
-    save();refresh();markers[id]?.isPopupOpen()&&markers[id].setPopupContent(popupHtml(p));return;
+    save();refresh();refreshPopup(id);return;
   }
-  if(a==='report'){if(!store.user)return showAuth('כדי לדווח צריך חשבון מאומת');store.reported[id]=true;p.reports=(p.reports||0)+1;save();toast('תודה, הדיווח נשלח לבדיקה');refresh();markers[id]?.isPopupOpen()&&markers[id].setPopupContent(popupHtml(p))}
+  if(a==='report'){if(!store.user)return showAuth('כדי לדווח צריך חשבון מאומת');store.reported[id]=true;p.reports=(p.reports||0)+1;save();toast('תודה, הדיווח נשלח לבדיקה');refresh();refreshPopup(id)}
 });
 function refresh(){
   drawMarkers();
@@ -558,19 +564,11 @@ function showProfile(){
 }
 panel.addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeModal()});
 
-let draft=null,tmp=null;
-function setTmp(ll){
-  if(tmp){tmp.setLatLng(ll);tmp.setRadius(+draft.rad||200)}
-  else tmp=L.circle(ll,{radius:+draft.rad||200,color:'#14161b',weight:2,dashArray:'4 4',fillColor:'#e5322d',fillOpacity:.25,interactive:false}).addTo(map);
-}
-/* חיפוש כתובות: Google Geocoding אם יש מפתח, אחרת Nominatim (OSM), ובלי רשת – רשימת ערים */
+let draft=null,tmpOn=false;
+function setTmp(){tmpOn=true;pushData()}
+/* חיפוש כתובות: Nominatim (OpenStreetMap, חינם). בלי רשת – רשימת ערים */
 async function geocode(t){
   try{
-    if(GOOGLE_KEY){
-      const j=await (await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(t)}&region=il&language=iw&components=country:IL&key=${encodeURIComponent(GOOGLE_KEY)}`)).json();
-      if(j.status==='OK')return j.results.slice(0,6).map(x=>({name:x.formatted_address,lat:x.geometry.location.lat,lng:x.geometry.location.lng}));
-      if(j.status==='ZERO_RESULTS')return[];
-    }
     const j=await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=il&accept-language=he&limit=6&q=${encodeURIComponent(t)}`)).json();
     return j.map(x=>({name:x.display_name,lat:+x.lat,lng:+x.lon}));
   }catch(e){
@@ -601,7 +599,7 @@ function showForm(edit){
   </form>`);
   const f=$('#pf');
   const grab=()=>{const d=new FormData(f);['title','cat','date','time','place','org','desc'].forEach(k=>draft[k]=String(d.get(k)||'').trim());draft.dur=+d.get('dur')||2;draft.rad=+d.get('rad')||200};
-  f.rad.onchange=()=>{draft.rad=+f.rad.value;tmp?.setRadius(draft.rad)};
+  f.rad.onchange=()=>{draft.rad=+f.rad.value;pushData()};
   const aq=$('#addrQ'),ar=$('#addrRes');
   const runSearch=async()=>{
     const t=aq.value.trim();if(t.length<2)return;
@@ -613,12 +611,12 @@ function showForm(edit){
       const x=r[+b.dataset.i];draft.lat=x.lat;draft.lng=x.lng;
       if(!f.place.value.trim())f.place.value=x.name.split(',').slice(0,2).join(',').trim();
       $('#pickTxt').textContent='נבחר: '+x.name;ar.innerHTML='';
-      setTmp([x.lat,x.lng]);map.setView([x.lat,x.lng],16);
+      setTmp();map.jumpTo({center:[x.lng,x.lat],zoom:16});
     });
   };
   $('#addrBtn').onclick=runSearch;
   aq.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch()}});
-  $('#pickBtn').onclick=()=>{grab();closeModal();closeSheet();startPick('protest');if(draft.lat)map.flyTo([draft.lat,draft.lng],15)};
+  $('#pickBtn').onclick=()=>{grab();closeModal();closeSheet();startPick('protest');if(draft.lat)map.flyTo({center:[draft.lng,draft.lat],zoom:15})};
   f.onsubmit=e=>{
     e.preventDefault();grab();const err=$('#err');
     if(new FormData(f).get('website')||Date.now()-openedAt<4000)return err.textContent='רגע, מלאו את הטופס בקצב אנושי ונסו שוב';
@@ -639,15 +637,16 @@ function showForm(edit){
     if(draft.id){const i=store.mine.findIndex(p=>p.id===draft.id);store.mine[i]={...store.mine[i],...draft}}
     else{newPending=!trusted(u);store.mine.push({...draft,id:'p'+Date.now().toString(36),owner:u.id,going:0,verified:!newPending,confirms:[],reports:0});u.created.push(Date.now())}
     const ll=[draft.lat,draft.lng],wasEdit=!!draft.id;
-    draft=null;if(tmp){tmp.remove();tmp=null}
-    save();refresh();closeModal();map.flyTo(ll,14);toast(wasEdit?'השינויים נשמרו':newPending?`פורסמה כממתינה לאימות – נדרשים ${CONFIRMS_NEEDED} אישורים`:'ההפגנה פורסמה במפה');
+    draft=null;tmpOn=false;
+    save();refresh();closeModal();map.flyTo({center:[ll[1],ll[0]],zoom:14});toast(wasEdit?'השינויים נשמרו':newPending?`פורסמה כממתינה לאימות – נדרשים ${CONFIRMS_NEEDED} אישורים`:'ההפגנה פורסמה במפה');
   };
 }
 map.on('click',e=>{
   if(!document.body.classList.contains('picking'))return;
-  if(pickFor==='me'){document.body.classList.remove('picking');setMe(e.latlng,'manual');toast('המיקום עודכן');return}
-  draft.lat=e.latlng.lat;draft.lng=e.latlng.lng;
-  setTmp(e.latlng);
+  const ll=[e.lngLat.lat,e.lngLat.lng];
+  if(pickFor==='me'){document.body.classList.remove('picking');setMe(ll,'manual');toast('המיקום עודכן');return}
+  draft.lat=ll[0];draft.lng=ll[1];
+  setTmp();
   document.body.classList.remove('picking');showForm();
 });
 $('#cancelPick').onclick=()=>{document.body.classList.remove('picking');if(pickFor==='protest')showForm()};
