@@ -175,7 +175,8 @@ body.picking #map{cursor:crosshair}
 .pin.mine{background:#14161b}
 .live-ring{animation:breathe 1.6s ease-in-out infinite}
 @keyframes breathe{50%{fill-opacity:.5;stroke-width:5}}
-.addr{display:flex;gap:8px;margin-top:-8px}.addr input{flex:1}
+.geo{font-size:14px;color:var(--mute);margin-top:-6px;min-height:1.2em;line-height:1.6}.geo b{color:var(--ink)}.geo .ok{color:#0a8f5a;font-weight:800}
+.link{border:0;background:none;color:var(--me);padding:0;font-size:14px;text-decoration:underline;min-height:0}
 .addrres{list-style:none;margin:-6px 0 0;padding:0;display:grid;gap:4px}.addrres:empty{display:none}
 .addrres button{width:100%;text-align:start;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px;min-height:40px}
 .addrres .msg{font-size:14px;color:var(--mute);padding:4px}
@@ -785,12 +786,34 @@ panel.addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeModa
 let draft=null,tmpOn=false;
 function setTmp(){tmpOn=true;pushData()}
 /* חיפוש כתובות: Nominatim (OpenStreetMap, חינם). בלי רשת – רשימת ערים */
-async function geocode(t){
+/* חיפוש כתובות סלחני: Photon (חינם, סובל שגיאות כתיב), גיבוי Nominatim, ובלי רשת – רשימת ערים */
+const IL_BBOX='34.2,29.4,35.95,33.4';
+async function photon(q){
+  const j=await (await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&bbox=${IL_BBOX}`)).json();
+  return (j.features||[]).map(f=>{const p=f.properties||{};const street=[p.street,p.housenumber].filter(Boolean).join(' ');
+    const parts=[...new Set([p.name&&p.name!==p.street?p.name:'',street,p.city||p.district||p.county].filter(Boolean))];
+    return{name:parts.join(', ')||p.name||q,lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]}});
+}
+async function nominatim(q){
+  const j=await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=il&accept-language=he&limit=6&q=${encodeURIComponent(q)}`)).json();
+  return j.map(x=>({name:x.display_name.split(',').slice(0,3).join(','),lat:+x.lat,lng:+x.lon}));
+}
+function variants(t){
+  const v=[t],noNum=t.replace(/\d+\s*[א-ת]?(?=\s|,|$)/g,' ').replace(/\s+/g,' ').trim();
+  if(noNum&&noNum!==t)v.push(noNum);
+  const parts=t.split(',').map(x=>x.trim()).filter(Boolean);
+  if(parts.length>1){v.push(parts.slice(-2).join(' '));v.push(parts[parts.length-1])}
+  const w=noNum.split(' ');if(w.length>2)v.push(w.slice(-2).join(' '));
+  return[...new Set(v)].filter(x=>x.length>=2);
+}
+async function geocode(t,withNominatim){
   try{
-    const j=await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=il&accept-language=he&limit=6&q=${encodeURIComponent(t)}`)).json();
-    return j.map(x=>({name:x.display_name,lat:+x.lat,lng:+x.lon}));
+    for(const q of variants(t)){const r=await photon(q);if(r.length)return{list:r,approx:q!==t}}
+    if(withNominatim)for(const q of variants(t)){const r=await nominatim(q);if(r.length)return{list:r,approx:q!==t}}
+    return{list:[],approx:false};
   }catch(e){
-    return CITIES.filter(([n])=>n.includes(t)||t.includes(n)).map(([n,a,b])=>({name:n+' (מרכז העיר)',lat:a,lng:b}));
+    const r=CITIES.filter(([n])=>t.includes(n)||n.includes(t)).map(([n,a,b])=>({name:n+' (מרכז העיר)',lat:a,lng:b}));
+    return{list:r,approx:true};
   }
 }
 function showForm(edit){
@@ -804,11 +827,9 @@ function showForm(edit){
     <label>נושא<select name="cat">${CATS.map(c=>`<option ${c===draft.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
     <div class="row"><label>תאריך<input name="date" type="date" min="${dayOff(0)}" max="${dayOff(60)}" value="${esc(draft.date)}" required></label><label>שעה<input name="time" type="time" value="${esc(draft.time)}" required></label></div>
     <label>משך משוער<select name="dur">${[1,2,3,4,6].map(h=>`<option value="${h}" ${+draft.dur===h?'selected':''}>${h===1?'שעה':h===2?'שעתיים':h+' שעות'}</option>`).join('')}</select></label>
-    <label>מקום (כתובת או נקודת ציון)<input name="place" maxlength="80" required value="${esc(draft.place)}"></label>
-    <label for="addrQ">חיפוש המיקום המדויק</label>
-    <div class="addr"><input id="addrQ" type="search" placeholder="כתובת או מקום, למשל: כיכר רבין תל אביב" autocomplete="off"><button class="btn ghost" type="button" id="addrBtn">חיפוש</button></div>
+    <label>מקום (כתובת, שם מקום או סתם "כיכר רבין")<input name="place" maxlength="80" required autocomplete="off" placeholder="למשל: דיזנגוף 50 תל אביב" value="${esc(draft.place)}"></label>
+    <div class="geo" id="geo" aria-live="polite"></div>
     <ul class="addrres" id="addrRes"></ul>
-    <div class="pick"><span id="pickTxt">${draft.lat?`נבחר מיקום: ${draft.lat.toFixed(4)}, ${draft.lng.toFixed(4)}`:'עוד לא נבחר מיקום במפה'}</span><button class="btn ghost" type="button" id="pickBtn">${draft.lat?'שינוי':'בחירה במפה'}</button></div>
     <label>רדיוס ההפגנה<select name="rad">${[100,200,300,500,1000].map(r=>`<option value="${r}" ${+draft.rad===r?'selected':''}>${r<1000?r+' מטר':'ק״מ'}</option>`).join('')}</select></label>
     <label>שם המארגנ/ת שיוצג<input name="org" maxlength="40" required value="${esc(draft.org)}"></label>
     <label>פרטים<textarea name="desc" maxlength="400">${esc(draft.desc)}</textarea></label>
@@ -819,29 +840,35 @@ function showForm(edit){
   const f=$('#pf');
   const grab=()=>{const d=new FormData(f);['title','cat','date','time','place','org','desc'].forEach(k=>draft[k]=String(d.get(k)||'').trim());draft.dur=+d.get('dur')||2;draft.rad=+d.get('rad')||200};
   f.rad.onchange=()=>{draft.rad=+f.rad.value;pushData()};
-  const aq=$('#addrQ'),ar=$('#addrRes');
-  const runSearch=async()=>{
-    const t=aq.value.trim();if(t.length<2)return;
-    ar.innerHTML='<li class="msg">מחפש…</li>';
-    const r=await geocode(t);
-    if(!r.length){ar.innerHTML='<li class="msg">לא נמצא. נסו ניסוח אחר או סמנו על המפה</li>';return}
-    ar.innerHTML=r.map((x,i)=>`<li><button type="button" data-i="${i}">${esc(x.name)}</button></li>`).join('');
-    ar.querySelectorAll('button').forEach(b=>b.onclick=()=>{
-      const x=r[+b.dataset.i];draft.lat=x.lat;draft.lng=x.lng;
-      if(!f.place.value.trim())f.place.value=x.name.split(',').slice(0,2).join(',').trim();
-      $('#pickTxt').textContent='נבחר: '+x.name;ar.innerHTML='';
-      setTmp();map.jumpTo({center:[x.lng,x.lat],zoom:16});
-    });
+  const geo=$('#geo'),ar=$('#addrRes');
+  let gt=null,gseq=0,geoList=[];
+  const geoMsg=(html)=>{geo.innerHTML=html;const pb=geo.querySelector('#pickBtn');if(pb)pb.onclick=pickOnMap;const ob=geo.querySelector('#otherBtn');if(ob)ob.onclick=showOthers};
+  const pickBtn='<button class="link" type="button" id="pickBtn">סימון על המפה</button>';
+  const setLoc=(x,approx)=>{
+    draft.lat=x.lat;draft.lng=x.lng;draft.manual=false;setTmp();map.jumpTo({center:[x.lng,x.lat],zoom:15.5});ar.innerHTML='';
+    geoMsg(`<span class="ok">✓</span> ${approx?'מיקום משוער':'נמצא'}: <b>${esc(x.name)}</b><br>${geoList.length>1?'<button class="link" type="button" id="otherBtn">זה לא המקום?</button> · ':''}${pickBtn}`);
   };
-  $('#addrBtn').onclick=runSearch;
-  aq.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch()}});
-  $('#pickBtn').onclick=()=>{grab();closeModal();closeSheet();startPick('protest');if(draft.lat)map.flyTo({center:[draft.lng,draft.lat],zoom:15})};
+  const showOthers=()=>{ar.innerHTML=geoList.map((x,i)=>`<li><button type="button" data-i="${i}">${esc(x.name)}</button></li>`).join('');
+    ar.querySelectorAll('button').forEach(b=>b.onclick=()=>setLoc(geoList[+b.dataset.i],false))};
+  const runGeo=async withNom=>{
+    const t=f.place.value.trim();if(t.length<3)return;
+    const id=++gseq;geoMsg('מחפש את המיקום…');
+    const r=await geocode(t,withNom);if(id!==gseq)return;
+    geoList=r.list;
+    if(!r.list.length){draft.lat=draft.lng=null;tmpOn=false;pushData();geoMsg(`לא מצאנו את המקום. נסו להוסיף שם עיר, או ${pickBtn}`);return}
+    setLoc(r.list[0],r.approx);
+  };
+  f.place.addEventListener('input',()=>{clearTimeout(gt);draft.lat=draft.lng=null;geoMsg('');ar.innerHTML='';gt=setTimeout(()=>runGeo(false),700)});
+  f.place.addEventListener('blur',()=>{if(!draft.lat&&f.place.value.trim().length>=3){clearTimeout(gt);runGeo(true)}});
+  const pickOnMap=()=>{grab();closeModal();closeSheet();startPick('protest');if(draft.lat)map.flyTo({center:[draft.lng,draft.lat],zoom:15})};
+  if(draft.lat)geoMsg(`<span class="ok">✓</span> ${draft.manual?'סומן על המפה':'המיקום נשמר'} · ${pickBtn}`);
+  if(!draft.lat&&draft.place)runGeo(false);
   f.onsubmit=async e=>{
     e.preventDefault();grab();const err=$('#err');
     if(new FormData(f).get('website')||Date.now()-openedAt<4000)return err.textContent='רגע, מלאו את הטופס בקצב אנושי ונסו שוב';
     if(draft.title.length<6)return err.textContent='כותרת קצרה מדי';
     if(!draft.place)return err.textContent='חסר מקום';
-    if(!draft.lat)return err.textContent='בחרו את המיקום על המפה';
+    if(!draft.lat){err.textContent='מחפש את המיקום…';await runGeo(true);if(!draft.lat)return err.textContent='לא מצאנו את המקום. נסו לכתוב אחרת או סמנו על המפה';err.textContent=''}
     const s=startOf(draft);
     if(s<new Date(Date.now()-36e5))return err.textContent='המועד כבר עבר';
     if(s>new Date(Date.now()+60*864e5))return err.textContent='אפשר לפרסם עד 60 יום קדימה';
@@ -863,7 +890,7 @@ map.on('click',e=>{
   if(!document.body.classList.contains('picking'))return;
   const ll=[e.lngLat.lat,e.lngLat.lng];
   if(pickFor==='me'){document.body.classList.remove('picking');setMe(ll,'manual');toast('המיקום עודכן');return}
-  draft.lat=ll[0];draft.lng=ll[1];
+  draft.lat=ll[0];draft.lng=ll[1];draft.manual=true;
   setTmp();
   document.body.classList.remove('picking');showForm();
 });
