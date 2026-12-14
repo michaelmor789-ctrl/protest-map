@@ -182,6 +182,8 @@ body.picking #map{cursor:crosshair}
 .pin.pending{background:#8a8f98;border-style:dashed}
 .tag.pend{background:light-dark(#eceef2,#2a2e38);color:var(--mute)}
 .err .btn{display:inline-flex;align-items:center}
+.gbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;margin-top:14px}
+.gbtn svg{flex:none;background:#fff;border-radius:50%}
 .pinw.live::after{content:"";position:absolute;left:-6px;top:-6px;width:42px;height:42px;border-radius:50%;border:3px solid var(--red);animation:ring 1.6s infinite}
 @keyframes ring{from{transform:scale(.6);opacity:1}to{transform:scale(1.4);opacity:0}}
 .me{width:20px;height:20px;border-radius:50%;background:var(--me);border:3px solid #fff;box-shadow:0 0 0 8px rgba(23,105,255,.25)}
@@ -232,10 +234,18 @@ const SEED=[
  ['s13','תקציב מיגון לצפון','קהילה ושכונה',33.2073,35.5702,'כיכר צה״ל, קריית שמונה',2,'13:00','פורום תושבי קו העימות','עצרת ומשלחת למועצה.',220]
 ].map(([id,title,cat,lat,lng,place,off,time,org,desc,going])=>({id,title,cat,lat,lng,place,date:dayOff(off),time,org,desc,going,owner:'seed',verified:true,reports:0,dur:2,confirms:[],rad:Math.round(Math.min(600,Math.max(150,going*1.2))/50)*50}));
 
+/* ===== Firebase: הדבק כאן את ה-config מ-Firebase Console (Project settings ← Your apps ← Web) =====
+   כל עוד זה null האתר רץ במצב הדגמה: נתונים לדוגמה, נשמרים רק בדפדפן. */
+const FIREBASE_CONFIG=null;
+/* ================================================================================================ */
+const CLOUD=!!FIREBASE_CONFIG;
+let fbReady=false,auth=null,db=null,cloudList=[];
+
 let store={user:null,mine:[],going:{},reported:{}};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s)store={...store,...s}}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
-const all=()=>[...SEED,...store.mine];
+if(CLOUD)store.user=null;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(CLOUD?{...store,user:null,mine:[]}:store))}catch(e){}};
+const all=()=>CLOUD?cloudList:[...SEED,...store.mine];
 
 const endOf=p=>new Date(startOf(p).getTime()+(+p.dur||2)*36e5);
 function statusOf(p){
@@ -249,7 +259,7 @@ function findConflict(d){
   const s=startOf(d),e=endOf(d);
   return open().find(p=>p.id!==d.id&&p.verified&&startOf(p)<e&&s<endOf(p)&&dist([d.lat,d.lng],[p.lat,p.lng])<=CONFLICT_KM*1000);
 }
-const trusted=u=>store.mine.some(p=>p.owner===u.id&&p.verified);
+const trusted=u=>!CLOUD&&store.mine.some(p=>p.owner===u.id&&p.verified);
 const open=()=>all().filter(p=>statusOf(p)!=='ended'&&!(p.reports>=3)).sort((a,b)=>startOf(a)-startOf(b));
 const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
 function when(p){
@@ -259,7 +269,7 @@ function when(p){
   const day=d===0?'היום':d===1?'מחר':`יום ${DAYS[s.getDay()]} ${s.getDate()}.${s.getMonth()+1}`;
   return`${day} · ${p.time}`;
 }
-const goingCount=p=>p.going+(store.going[p.id]?1:0);
+const goingCount=p=>CLOUD?(p.going||0):p.going+(store.going[p.id]?1:0);
 let me=null;
 const km=p=>me?dist(me,[p.lat,p.lng])/1000:null;
 const kmTxt=p=>{const k=km(p);return k==null?'':k<1?`${Math.round(k*1000)} מ׳ ממך`:`${k.toFixed(k<10?1:0)} ק״מ ממך`};
@@ -479,22 +489,94 @@ let ty=null;
 $('#sheet').addEventListener('touchstart',e=>{if(e.target.closest('#list')&&$('#list').scrollTop>0)return;ty=e.touches[0].clientY},{passive:true});
 $('#sheet').addEventListener('touchend',e=>{if(ty!=null&&e.changedTouches[0].clientY-ty>90)closeSheet();ty=null});
 
+/* data layer: Firestore כשיש config, אחרת הדגמה מקומית */
+const loadScript=src=>new Promise((ok,no)=>{const x=document.createElement('script');x.src=src;x.onload=ok;x.onerror=no;document.head.appendChild(x)});
+const TS=()=>firebase.firestore.FieldValue.serverTimestamp();
+const INC=n=>firebase.firestore.FieldValue.increment(n);
+function fbErr(e){
+  const c=e?.code||'';
+  if(c.includes('permission-denied'))return 'הפעולה נחסמה. ייתכן שחרגת מהמגבלה (הפגנה חדשה אחת לשעה) או שהפעולה כבר בוצעה';
+  if(c.includes('unavailable'))return 'אין חיבור לשרת, נסו שוב';
+  if(c==='auth/unauthorized-domain')return 'הדומיין לא מאושר ב-Firebase (Authentication ← Settings ← Authorized domains)';
+  return 'משהו השתבש: '+(e?.message||c);
+}
+async function initCloud(){
+  try{
+    const base='https://www.gstatic.com/firebasejs/10.12.2/';
+    for(const f of ['firebase-app-compat.js','firebase-auth-compat.js','firebase-firestore-compat.js'])await loadScript(base+f);
+    firebase.initializeApp(FIREBASE_CONFIG);
+    auth=firebase.auth();db=firebase.firestore();fbReady=true;
+    auth.useDeviceLanguage();
+    auth.getRedirectResult().catch(e=>toast(fbErr(e)));
+    auth.onAuthStateChanged(u=>{store.user=u?{id:u.uid,name:u.displayName||'משתמש/ת',email:u.email||''}:null;setAcct();refresh()});
+    db.collection('protests').where('date','>=',dayOff(-1)).onSnapshot(snap=>{
+      cloudList=snap.docs.map(d=>{const x=d.data();return{...x,id:d.id,going:x.goingCount||0,reports:x.reportCount||0,confirms:x.confirms||[]}});
+      refresh();refreshPopup(popupId);
+    },e=>toast(fbErr(e)));
+  }catch(e){console.error(e);toast('לא הצלחנו להתחבר לשרת')}
+}
+const pRef=id=>db.collection('protests').doc(id);
+async function apiSave(d,isNew,pending){
+  const f={};['title','cat','date','time','dur','rad','place','desc','org','lat','lng'].forEach(k=>f[k]=d[k]);
+  f.dur=+f.dur;f.rad=+f.rad;f.lat=+f.lat;f.lng=+f.lng;
+  if(!CLOUD){
+    if(!isNew){const i=store.mine.findIndex(p=>p.id===d.id);store.mine[i]={...store.mine[i],...f}}
+    else{store.mine.push({...f,id:'p'+Date.now().toString(36),owner:store.user.id,going:0,verified:!pending,confirms:[],reports:0});(store.user.created=store.user.created||[]).push(Date.now())}
+    save();return;
+  }
+  if(!isNew)return pRef(d.id).update(f);
+  const ref=db.collection('protests').doc(),b=db.batch();
+  b.set(ref,{...f,owner:store.user.id,verified:false,confirms:[],goingCount:0,reportCount:0,createdAt:TS()});
+  b.set(db.collection('users').doc(store.user.id),{lastCreate:TS()});
+  return b.commit();
+}
+async function apiDelete(id){
+  if(!CLOUD){store.mine=store.mine.filter(p=>p.id!==id);save();return}
+  return pRef(id).delete();
+}
+async function apiGoing(p){
+  if(!CLOUD){store.going[p.id]=!store.going[p.id];save();return}
+  const g=pRef(p.id).collection('going').doc(store.user.id);
+  const on=!(await g.get()).exists,b=db.batch();
+  if(on)b.set(g,{at:TS()});else b.delete(g);
+  b.update(pRef(p.id),{goingCount:INC(on?1:-1)});
+  await b.commit();store.going[p.id]=on;save();
+}
+async function apiConfirm(p){
+  if(!CLOUD){p.confirms=[...(p.confirms||[]),store.user.id];if(p.confirms.length>=CONFIRMS_NEEDED)p.verified=true;save();return p.verified}
+  return db.runTransaction(async t=>{
+    const s=await t.get(pRef(p.id)),c=s.data().confirms||[];
+    if(c.includes(store.user.id))return s.data().verified;
+    const n=[...c,store.user.id],v=n.length>=CONFIRMS_NEEDED;
+    t.update(pRef(p.id),{confirms:n,verified:v});return v;
+  });
+}
+async function apiReport(p){
+  if(!CLOUD){p.reports=(p.reports||0)+1;store.reported[p.id]=true;save();return}
+  const b=db.batch();
+  b.set(pRef(p.id).collection('reports').doc(store.user.id),{at:TS()});
+  b.update(pRef(p.id),{reportCount:INC(1)});
+  await b.commit();store.reported[p.id]=true;save();
+}
+
 /* actions */
-document.addEventListener('click',e=>{
+document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const id=b.dataset.id,p=all().find(x=>x.id===id);
   const a=b.dataset.act;
   if(a==='fly')return fly(id);
   if(!p)return;
-  if(a==='go'){store.going[id]=!store.going[id];save();refresh();refreshPopup(id)}
-  if(a==='nav'){const u=`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;const w=window.open(u,'_blank','noopener');if(!w)toast('קישור ניווט: '+u)}
-  if(a==='confirm'){
-    if(!store.user)return showAuth('כדי לאשר הפגנה צריך חשבון מאומת');
-    p.confirms=[...(p.confirms||[]),store.user.id];
-    if(p.confirms.length>=CONFIRMS_NEEDED){p.verified=true;toast('ההפגנה אומתה')}else toast('האישור נרשם');
-    save();refresh();refreshPopup(id);return;
-  }
-  if(a==='report'){if(!store.user)return showAuth('כדי לדווח צריך חשבון מאומת');store.reported[id]=true;p.reports=(p.reports||0)+1;save();toast('תודה, הדיווח נשלח לבדיקה');refresh();refreshPopup(id)}
+  if(a==='nav'){const u=`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;const w=window.open(u,'_blank','noopener');if(!w)toast('קישור ניווט: '+u);return}
+  const need={go:'כדי לסמן הגעה צריך להתחבר',confirm:'כדי לאשר הפגנה צריך להתחבר',report:'כדי לדווח צריך להתחבר'}[a];
+  if(!need)return;
+  if(!store.user&&(CLOUD||a!=='go'))return showAuth(need);
+  b.disabled=true;
+  try{
+    if(a==='go')await apiGoing(p);
+    if(a==='confirm')toast(await apiConfirm(p)?'ההפגנה אומתה':'האישור נרשם');
+    if(a==='report'){await apiReport(p);toast('תודה, הדיווח נשלח לבדיקה')}
+  }catch(err){toast(fbErr(err))}
+  b.disabled=false;refresh();refreshPopup(id);
 });
 function refresh(){
   drawMarkers();
@@ -513,53 +595,52 @@ const closeModal=()=>modal.classList.remove('open');
 modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(modal.classList.contains('open'))closeModal();else closeSheet()}});
 function show(html){panel.innerHTML=html;modal.classList.add('open');setTimeout(()=>panel.querySelector('input,button')?.focus(),50)}
-function setAcct(){const a=$('#acct');if(store.user){a.classList.add('in');a.textContent=initials(store.user.name)}}
+const USER_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
+function setAcct(){const a=$('#acct');if(store.user){a.classList.add('in');a.textContent=initials(store.user.name)}else{a.classList.remove('in');a.innerHTML=USER_ICON}}
 $('#acct').onclick=()=>store.user?showProfile():showAuth();
 
-let openedAt=0,pendingCode=null,pending=null;
+let openedAt=0;
+const G_ICON='<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function showAuth(why){
   openedAt=Date.now();
-  show(`<h2>פתיחת חשבון</h2><p class="sub">${esc(why||'כדי לפתוח או לעדכן הפגנה צריך חשבון מאומת בטלפון')}</p>
-  <form class="f" id="authF" novalidate>
-    <label>שם לתצוגה (אדם או ארגון)<input name="name" required maxlength="40" autocomplete="nickname"></label>
-    <label>מספר טלפון<input name="phone" type="tel" inputmode="tel" placeholder="05X-XXXXXXX" required autocomplete="tel"></label>
-    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-    <p class="err" id="err"></p>
-    <div class="btns"><button class="btn" type="submit">שליחת קוד אימות</button><button class="btn ghost" type="button" data-close>ביטול</button></div>
-  </form><p class="note">מספר הטלפון לא מוצג לאף אחד. הוא משמש רק לאימות ולמניעת בוטים.</p>`);
-  $('#authF').onsubmit=e=>{
-    e.preventDefault();const f=new FormData(e.target),err=$('#err');
-    if(f.get('website')||Date.now()-openedAt<2500){err.textContent='משהו השתבש, נסו שוב בעוד רגע';return}
-    const name=f.get('name').trim(),phone=f.get('phone').replace(/\D/g,'');
-    if(name.length<2)return err.textContent='צריך שם של לפחות 2 תווים';
-    if(!/^05\d{8}$/.test(phone))return err.textContent='מספר נייד ישראלי לא תקין';
-    pending={name,phone};pendingCode=String(1000+Math.floor(Math.random()*9000));
-    showVerify();
+  show(`<h2>התחברות</h2><p class="sub">${esc(why||'כדי לפתוח, לאשר או לדווח על הפגנה צריך להתחבר')}</p>
+  ${CLOUD?'':'<form class="f" id="demoF" novalidate><label>שם לתצוגה (להדגמה)<input name="name" maxlength="40" required autocomplete="nickname"></label><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"></form>'}
+  <button class="btn gbtn" type="button" id="gsign">${G_ICON}<span>${CLOUD?'התחברות עם Google':'כניסה להדגמה'}</span></button>
+  <p class="err" id="err"></p>
+  <p class="note">${CLOUD?'לא מוצגים לאחרים השם או המייל שלך מגוגל. בכל הפגנה מוצג רק שם המארגן שבחרת.':'מצב הדגמה: עד שיוגדר Firebase אין התחברות אמיתית, והנתונים נשמרים רק בדפדפן הזה.'}</p>
+  <div class="btns" style="margin-top:12px"><button class="btn ghost" type="button" data-close>ביטול</button></div>`);
+  $('#gsign').onclick=async()=>{
+    const err=$('#err');
+    if(!CLOUD){
+      const f=new FormData($('#demoF')),name=String(f.get('name')||'').trim();
+      if(f.get('website')||Date.now()-openedAt<1500)return err.textContent='רגע, נסו שוב';
+      if(name.length<2)return err.textContent='צריך שם של לפחות 2 תווים';
+      store.user={id:'u'+Date.now().toString(36),name,created:[]};save();setAcct();refresh();toast('נכנסת להדגמה');return showProfile();
+    }
+    if(!fbReady)return err.textContent='מתחבר לשרת… נסו שוב בעוד רגע';
+    const prov=new firebase.auth.GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
+    try{await auth.signInWithPopup(prov);closeModal();toast('התחברת בהצלחה')}
+    catch(e){
+      if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/cancelled-popup-request'].includes(e.code))return auth.signInWithRedirect(prov);
+      if(e.code==='auth/popup-closed-by-user')return;
+      err.textContent=fbErr(e);
+    }
   };
 }
-function showVerify(){
-  show(`<h2>הזנת קוד</h2><p class="sub">שלחנו SMS ל־${esc(pending.phone.slice(0,3))}-•••${esc(pending.phone.slice(-3))}</p>
-  <form class="f" id="verF"><label>קוד בן 4 ספרות<input name="code" inputmode="numeric" maxlength="4" autocomplete="one-time-code" required></label>
-  <p class="err" id="err"></p><div class="btns"><button class="btn" type="submit">אימות</button><button class="btn ghost" type="button" data-close>ביטול</button></div></form>
-  <p class="note">בגרסת הדגמה אין SMS אמיתי. הקוד שלך: <b>${pendingCode}</b></p>`);
-  $('#verF').onsubmit=e=>{e.preventDefault();
-    if(new FormData(e.target).get('code')!==pendingCode)return $('#err').textContent='קוד שגוי';
-    store.user={id:'u'+Date.now().toString(36),name:pending.name,phoneEnd:pending.phone.slice(-3),created:[],since:Date.now()};
-    save();setAcct();toast('החשבון אומת');showProfile();};
-}
 function showProfile(){
-  const mine=store.mine.filter(p=>p.owner===store.user.id);
-  show(`<h2>${esc(store.user.name)}</h2><p class="sub">חשבון מאומת · טלפון שמסתיים ב־${esc(store.user.phoneEnd)}</p>
+  const mine=all().filter(p=>p.owner===store.user.id);
+  show(`<h2>${esc(store.user.name)}</h2><p class="sub">${CLOUD?'מחובר/ת עם Google · '+esc(store.user.email):'חשבון הדגמה'}</p>
   <button class="btn" type="button" id="newP" style="width:100%">+ פתיחת הפגנה חדשה</button>
   <h3 style="margin:18px 0 0;font-size:17px">ההפגנות שלי</h3>
-  ${mine.length?`<ul class="mine">${mine.map(p=>`<li><span>${esc(p.title)}<br><small style="color:var(--mute)">${esc(when(p))}</small></span><button type="button" data-edit="${esc(p.id)}">עריכה</button><button type="button" data-del="${esc(p.id)}">מחיקה</button></li>`).join('')}</ul>`:'<p class="sub" style="margin-top:6px">עוד לא פתחת הפגנות</p>'}
+  ${mine.length?`<ul class="mine">${mine.map(p=>`<li><span>${esc(p.title)}<br><small style="color:var(--mute)">${esc(when(p))}${p.verified?'':' · ממתינה לאימות'}</small></span><button type="button" data-edit="${esc(p.id)}">עריכה</button><button type="button" data-del="${esc(p.id)}">מחיקה</button></li>`).join('')}</ul>`:'<p class="sub" style="margin-top:6px">עוד לא פתחת הפגנות</p>'}
   <div class="btns"><button class="btn ghost" type="button" data-close>סגירה</button><button class="btn ghost" type="button" id="logout">התנתקות</button></div>`);
   $('#newP').onclick=()=>showForm();
-  $('#logout').onclick=()=>{store.user=null;save();const a=$('#acct');a.classList.remove('in');a.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';closeModal();refresh()};
-  panel.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>showForm(store.mine.find(p=>p.id===b.dataset.edit)));
-  panel.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
-    if(b.dataset.sure){store.mine=store.mine.filter(p=>p.id!==b.dataset.del);save();refresh();showProfile();toast('ההפגנה נמחקה')}
-    else{b.dataset.sure=1;b.textContent='בטוח? לחצו שוב';b.style.background='var(--red)';b.style.color='#fff'}
+  $('#logout').onclick=async()=>{if(CLOUD)await auth.signOut();else{store.user=null;save()}setAcct();closeModal();refresh()};
+  panel.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>showForm(all().find(p=>p.id===b.dataset.edit)));
+  panel.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='בטוח? לחצו שוב';b.style.background='var(--red)';b.style.color='#fff';return}
+    try{await apiDelete(b.dataset.del);toast('ההפגנה נמחקה')}catch(e){toast(fbErr(e))}
+    refresh();showProfile();
   });
 }
 panel.addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeModal()});
@@ -617,7 +698,7 @@ function showForm(edit){
   $('#addrBtn').onclick=runSearch;
   aq.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch()}});
   $('#pickBtn').onclick=()=>{grab();closeModal();closeSheet();startPick('protest');if(draft.lat)map.flyTo({center:[draft.lng,draft.lat],zoom:15})};
-  f.onsubmit=e=>{
+  f.onsubmit=async e=>{
     e.preventDefault();grab();const err=$('#err');
     if(new FormData(f).get('website')||Date.now()-openedAt<4000)return err.textContent='רגע, מלאו את הטופס בקצב אנושי ונסו שוב';
     if(draft.title.length<6)return err.textContent='כותרת קצרה מדי';
@@ -633,12 +714,12 @@ function showForm(edit){
     const c=findConflict(draft);
     if(c){err.innerHTML=`יש הפגנה מאומתת בזמן חופף ברדיוס ${CONFLICT_KM} ק״מ: <b>${esc(c.title)}</b>, ${esc(c.place)}, ${esc(when(c))}. בחרו זמן או מקום אחר, או הצטרפו אליה. <button type="button" class="btn ghost" data-act="fly" data-id="${esc(c.id)}" style="min-height:36px;margin-top:6px">הצגת ההפגנה</button>`;return}
     if(!draft.id&&!trusted(u)&&open().some(p=>p.owner===u.id&&!p.verified))return err.textContent='לחשבון חדש מותרת הפגנה אחת שממתינה לאימות. אחרי שתאומת תוכלו לפתוח עוד';
-    let newPending=false;
-    if(draft.id){const i=store.mine.findIndex(p=>p.id===draft.id);store.mine[i]={...store.mine[i],...draft}}
-    else{newPending=!trusted(u);store.mine.push({...draft,id:'p'+Date.now().toString(36),owner:u.id,going:0,verified:!newPending,confirms:[],reports:0});u.created.push(Date.now())}
-    const ll=[draft.lat,draft.lng],wasEdit=!!draft.id;
+    const isNew=!draft.id,newPending=isNew&&(CLOUD||!trusted(u));
+    const sb=f.querySelector('[type=submit]');sb.disabled=true;
+    try{await apiSave({...draft},isNew,newPending)}catch(x){err.textContent=fbErr(x);sb.disabled=false;return}
+    const ll=[draft.lat,draft.lng],wasEdit=!isNew;
     draft=null;tmpOn=false;
-    save();refresh();closeModal();map.flyTo({center:[ll[1],ll[0]],zoom:14});toast(wasEdit?'השינויים נשמרו':newPending?`פורסמה כממתינה לאימות – נדרשים ${CONFIRMS_NEEDED} אישורים`:'ההפגנה פורסמה במפה');
+    refresh();closeModal();map.flyTo({center:[ll[1],ll[0]],zoom:14});toast(wasEdit?'השינויים נשמרו':newPending?`פורסמה כממתינה לאימות – נדרשים ${CONFIRMS_NEEDED} אישורים`:'ההפגנה פורסמה במפה');
   };
 }
 map.on('click',e=>{
@@ -651,6 +732,7 @@ map.on('click',e=>{
 });
 $('#cancelPick').onclick=()=>{document.body.classList.remove('picking');if(pickFor==='protest')showForm()};
 
+if(CLOUD){document.querySelector('.sample').hidden=true;initCloud()}
 setAcct();refresh();locate(false);
 setInterval(refresh,60000);
 }

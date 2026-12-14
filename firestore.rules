@@ -1,0 +1,112 @@
+rules_version = '2';
+
+// חוקי אבטחה למפת ההפגנות.
+// להדביק ב-Firebase Console ← Firestore Database ← Rules ← Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function contentKeys() {
+      return ['title', 'cat', 'date', 'time', 'dur', 'rad', 'place', 'desc', 'org', 'lat', 'lng'];
+    }
+    function validContent(d) {
+      return d.title is string && d.title.size() >= 6 && d.title.size() <= 70
+        && d.cat is string && d.cat.size() <= 40
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.time is string && d.time.matches('^[0-9]{2}:[0-9]{2}$')
+        && d.dur in [1, 2, 3, 4, 6]
+        && d.rad in [100, 200, 300, 500, 1000]
+        && d.place is string && d.place.size() >= 1 && d.place.size() <= 80
+        && d.desc is string && d.desc.size() <= 400
+        && d.org is string && d.org.size() >= 2 && d.org.size() <= 40
+        && d.lat is number && d.lat > 29.3 && d.lat < 33.5
+        && d.lng is number && d.lng > 34.2 && d.lng < 35.95;
+    }
+    function onlyChanged(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+    function userDoc() { return /databases/$(database)/documents/users/$(uid()); }
+    function protestDoc(pid) { return /databases/$(database)/documents/protests/$(pid); }
+
+    match /protests/{pid} {
+      allow read: if true;
+
+      // יצירה: רק משתמש מחובר, תוכן תקין, תמיד מתחילה כ"ממתינה לאימות",
+      // ולכל היותר הפגנה חדשה אחת בשעה לכל משתמש.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(contentKeys().concat(['owner', 'verified', 'confirms', 'goingCount', 'reportCount', 'createdAt']))
+        && request.resource.data.keys().hasAll(contentKeys())
+        && validContent(request.resource.data)
+        && request.resource.data.owner == uid()
+        && request.resource.data.verified == false
+        && request.resource.data.confirms == []
+        && request.resource.data.goingCount == 0
+        && request.resource.data.reportCount == 0
+        && request.resource.data.createdAt == request.time
+        && getAfter(userDoc()).data.lastCreate == request.time
+        && (!exists(userDoc()) || get(userDoc()).data.lastCreate < request.time - duration.value(1, 'h'));
+
+      // עריכה: רק היוצר, ורק שדות התוכן.
+      allow update: if signedIn()
+        && resource.data.owner == uid()
+        && onlyChanged(contentKeys())
+        && validContent(request.resource.data);
+
+      // אישור "זו הפגנה אמיתית": משתמש אחר, פעם אחת, ואחרי 3 אישורים היא מאומתת.
+      allow update: if signedIn()
+        && resource.data.owner != uid()
+        && onlyChanged(['confirms', 'verified'])
+        && !(uid() in resource.data.confirms)
+        && request.resource.data.confirms == resource.data.confirms.concat([uid()])
+        && request.resource.data.verified == (request.resource.data.confirms.size() >= 3);
+
+      // "אני מגיע/ה": המונה משתנה ב-1 רק יחד עם מסמך ההגעה של המשתמש.
+      allow update: if signedIn()
+        && onlyChanged(['goingCount'])
+        && (
+          (request.resource.data.goingCount == resource.data.goingCount + 1
+            && !exists(/databases/$(database)/documents/protests/$(pid)/going/$(uid()))
+            && existsAfter(/databases/$(database)/documents/protests/$(pid)/going/$(uid())))
+          ||
+          (request.resource.data.goingCount == resource.data.goingCount - 1
+            && exists(/databases/$(database)/documents/protests/$(pid)/going/$(uid()))
+            && !existsAfter(/databases/$(database)/documents/protests/$(pid)/going/$(uid())))
+        );
+
+      // דיווח: פעם אחת לכל משתמש.
+      allow update: if signedIn()
+        && onlyChanged(['reportCount'])
+        && request.resource.data.reportCount == resource.data.reportCount + 1
+        && !exists(/databases/$(database)/documents/protests/$(pid)/reports/$(uid()))
+        && existsAfter(/databases/$(database)/documents/protests/$(pid)/reports/$(uid()));
+
+      allow delete: if signedIn() && resource.data.owner == uid();
+
+      // מי מגיע: כל משתמש רואה רק את עצמו. אף אחד לא יכול לראות רשימת משתתפים.
+      match /going/{u} {
+        allow read: if signedIn() && u == uid();
+        allow create: if signedIn() && u == uid()
+          && request.resource.data.keys().hasOnly(['at'])
+          && getAfter(protestDoc(pid)).data.goingCount == get(protestDoc(pid)).data.goingCount + 1;
+        allow delete: if signedIn() && u == uid()
+          && getAfter(protestDoc(pid)).data.goingCount == get(protestDoc(pid)).data.goingCount - 1;
+      }
+
+      match /reports/{u} {
+        allow read: if false;
+        allow create: if signedIn() && u == uid()
+          && request.resource.data.keys().hasOnly(['at'])
+          && getAfter(protestDoc(pid)).data.reportCount == get(protestDoc(pid)).data.reportCount + 1;
+      }
+    }
+
+    // שעת היצירה האחרונה של כל משתמש, להגבלת קצב.
+    match /users/{u} {
+      allow read: if signedIn() && u == uid();
+      allow create, update: if signedIn() && u == uid()
+        && request.resource.data.keys().hasOnly(['lastCreate'])
+        && request.resource.data.lastCreate == request.time;
+    }
+  }
+}
