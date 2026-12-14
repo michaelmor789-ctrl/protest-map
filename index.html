@@ -76,7 +76,6 @@ body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;fi
       <span class="sample">ההפגנות במפה הן נתוני הדגמה</span>
       <button id="near" type="button">מאתר את המיקום שלך…</button>
     </div>
-    <a class="logo" href="./" aria-label="מפת ההפגנות – דף הבית"><span class="mk"><svg viewBox="0 0 64 64"><path d="M32 52s14-13 14-24a14 14 0 1 0-28 0c0 11 14 24 14 24z" fill="#fff"/><circle cx="32" cy="28" r="5.5" fill="#e5322d"/></svg></span><b>מפת ההפגנות</b><span class="live-dot" id="liveDot" hidden></span></a>
     <div class="sp"></div>
     <button class="round" id="acct" type="button" aria-label="חשבון">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
@@ -201,17 +200,6 @@ body.picking #map{cursor:crosshair}
 #toast{position:fixed;bottom:100px;left:50%;transform:translate(-50%,20px);z-index:1300;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;opacity:0;transition:.3s;pointer-events:none;max-width:90vw;text-align:center;font-size:15px}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 </style>
-<style>
-#splash{position:fixed;inset:0;z-index:2000;background:#14161b;color:#fff;display:grid;place-items:center;text-align:center;padding:24px;transition:opacity .5s,visibility .5s}
-#splash.out{opacity:0;visibility:hidden}
-#splash .mk{width:96px;height:96px;border-radius:28px;background:var(--red);display:grid;place-items:center;margin:0 auto 22px;animation:popin .6s cubic-bezier(.2,.8,.2,1)}
-#splash .mk svg{width:62px;height:62px}
-#splash h1{margin:0;font-size:clamp(34px,9vw,52px);font-weight:800;line-height:1.05}
-#splash p{margin:12px auto 0;max-width:28ch;font-size:17px;color:#c9ccd3}
-#splash small{display:block;margin-top:26px;font-size:13px;color:#8a8f98}
-@keyframes popin{from{transform:scale(.6);opacity:0}}
-</style>
-<div id="splash" hidden><div><div class="mk"><svg viewBox="0 0 64 64"><path d="M32 52s14-13 14-24a14 14 0 1 0-28 0c0 11 14 24 14 24z" fill="#fff"/><circle cx="32" cy="28" r="5.5" fill="#e5322d"/></svg></div><h1>מפת ההפגנות</h1><p>כל ההפגנות בישראל על מפה אחת. איפה, מתי וכמה מגיעים, בזמן אמת.</p><small>לחצו בכל מקום כדי להתחיל</small></div></div>
 <div id="modal" role="dialog" aria-modal="true"><div class="panel" id="panel"></div></div>
 <div id="pickBar"><span>לחצו על המפה במקום ההפגנה</span><button id="cancelPick" type="button">ביטול</button></div>
 <div id="toast" role="status"></div>
@@ -704,7 +692,6 @@ document.addEventListener('click',async e=>{
 function refresh(){
   drawMarkers();
   const o=open();$('#count').textContent=o.length;
-  const ld=$('#liveDot');if(ld)ld.hidden=!o.some(p=>statusOf(p)==='live');
   if(me){const n=o.filter(p=>km(p)<=NEAR_KM).length;$('#near').innerHTML=n?`<strong>${n} הפגנות</strong> ברדיוס ${NEAR_KM} ק״מ ממך`:`אין הפגנות ברדיוס ${NEAR_KM} ק״מ ממך`}
   if(document.body.classList.contains('sheet-open'))renderSheet();
   renderResults();
@@ -963,8 +950,6 @@ $('#cancelPick').onclick=()=>{document.body.classList.remove('picking');if(pickF
 try{afterLogin=sessionStorage.getItem('afterLogin');sessionStorage.removeItem('afterLogin')}catch(e){}
 if(CLOUD){document.querySelector('.sample').hidden=true;initCloud()}
 if(location.hash==='#admin')setTimeout(()=>store.user?showAdmin():showAuth('admin'),300);
-(()=>{let seen=false;try{seen=!!localStorage.getItem('pm.seen');localStorage.setItem('pm.seen','1')}catch(e){}
-  if(seen)return;const sp=$('#splash');sp.hidden=false;const go=()=>sp.classList.add('out');sp.onclick=go;setTimeout(go,2200)})();
 setAcct();refresh();locate(false);
 setInterval(refresh,60000);
 }
