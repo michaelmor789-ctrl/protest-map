@@ -955,7 +955,6 @@ function showForm(edit){
   if(!draft.lat&&draft.place)runGeo(false);
   f.onsubmit=async e=>{
     e.preventDefault();grab();const err=$('#err');
-    if(new FormData(f).get('website')||Date.now()-openedAt<4000)return err.textContent='רגע, מלאו את הטופס בקצב אנושי ונסו שוב';
     if(draft.title.length<6)return err.textContent='כותרת קצרה מדי';
     if(!draft.place)return err.textContent='חסר מקום';
     if(!draft.lat){err.textContent='מחפש את המיקום…';await runGeo(true);if(!draft.lat)return err.textContent='לא מצאנו את המקום. נסו לכתוב אחרת או סמנו על המפה';err.textContent=''}
