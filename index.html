@@ -897,14 +897,11 @@ function variants(t){
   return[...new Set(v)].filter(x=>x.length>=2);
 }
 async function geocode(t,withNominatim){
-  try{
-    for(const q of variants(t)){const r=await photon(q);if(r.length)return{list:r,approx:q!==t}}
-    if(withNominatim)for(const q of variants(t)){const r=await nominatim(q);if(r.length)return{list:r,approx:q!==t}}
-    return{list:[],approx:false};
-  }catch(e){
-    const r=CITIES.filter(([n])=>t.includes(n)||n.includes(t)).map(([n,a,b])=>({name:n+' (מרכז העיר)',lat:a,lng:b}));
-    return{list:r,approx:true};
-  }
+  let failed=0;
+  try{for(const q of variants(t)){const r=await photon(q);if(r.length)return{list:r,approx:q!==t}}}catch(e){failed++}
+  if(withNominatim||failed)try{for(const q of variants(t)){const r=await nominatim(q);if(r.length)return{list:r,approx:q!==t}}}catch(e){failed++}
+  const r=CITIES.filter(([n])=>t.includes(n)||n.includes(t)).map(([n,a,b])=>({name:n+' (מרכז העיר)',lat:a,lng:b}));
+  return{list:r,approx:true};
 }
 function showForm(edit){
   if(!store.user)return showAuth('admin');
@@ -957,6 +954,8 @@ function showForm(edit){
     e.preventDefault();grab();const err=$('#err');
     if(draft.title.length<6)return err.textContent='כותרת קצרה מדי';
     if(!draft.place)return err.textContent='חסר מקום';
+    if((draft.org||'').trim().length<2)return err.textContent='חסר שם מארגן/ת – כתבו למשל את שם הקבוצה';
+    if((draft.desc||'').length>400)return err.textContent='הפרטים ארוכים מדי (עד 400 תווים)';
     if(!draft.lat){err.textContent='מחפש את המיקום…';await runGeo(true);if(!draft.lat)return err.textContent='לא מצאנו את המקום. נסו לכתוב אחרת או סמנו על המפה';err.textContent=''}
     const s=startOf(draft);
     if(s<new Date(Date.now()-36e5))return err.textContent='המועד כבר עבר';
@@ -969,7 +968,12 @@ function showForm(edit){
     if(c){err.innerHTML=`יש הפגנה מאומתת בזמן חופף ברדיוס ${CONFLICT_KM} ק״מ: <b>${esc(c.title)}</b>, ${esc(c.place)}, ${esc(when(c))}. בחרו זמן או מקום אחר, או הצטרפו אליה. <button type="button" class="btn ghost" data-act="fly" data-id="${esc(c.id)}" style="min-height:36px;margin-top:6px">הצגת ההפגנה</button>`;return}
     const isNew=!draft.id,newPending=isNew&&!isGen();
     const sb=f.querySelector('[type=submit]');sb.disabled=true;
-    try{await apiSave({...draft},isNew,newPending)}catch(x){err.textContent=fbErr(x);sb.disabled=false;return}
+    if(draft.lat<29.3||draft.lat>33.5||draft.lng<34.2||draft.lng>35.95){sb.disabled=false;return err.textContent='המיקום מחוץ לגבולות המפה'}
+    try{await apiSave({...draft},isNew,newPending)}catch(x){
+      sb.disabled=false;
+      if((x?.code||'').includes('permission-denied'))return err.textContent=isNew?'השרת חסם את הפרסום. אם פרסמת הפגנה ב-10 הדקות האחרונות, חכו כמה דקות ונסו שוב.':'השרת חסם את השמירה.';
+      return err.textContent=fbErr(x);
+    }
     const ll=[draft.lat,draft.lng],wasEdit=!isNew;
     draft=null;tmpOn=false;
     refresh();closeModal();map.flyTo({center:[ll[1],ll[0]],zoom:14});toast(wasEdit?'השינויים נשמרו':newPending?`נשלחה לאישור – תופיע לציבור אחרי ${CONFIRMS_NEEDED} אישורי מנהלים או אישור של מנהל כללי`:'ההפגנה פורסמה במפה');
