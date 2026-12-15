@@ -364,7 +364,10 @@ const CLOSE_ZOOM=13; // מהזום הזה העיגול מוצג ברדיוס ה�
 function setupLayers(){
   const layers=map.getStyle().layers||[];
   const firstSym=(layers.find(l=>l.type==='symbol')||{}).id;
-  layers.forEach(l=>{if(l.type==='symbol'&&JSON.stringify(l.layout?.['text-field']||'').includes('name'))try{map.setLayoutProperty(l.id,'text-field',['coalesce',['get','name:he'],['get','name']])}catch(e){}});
+  const HIDE=['Palestinian Territories','Palestinian Territory','Palestine','State of Palestine','השטחים הפלסטיניים','פלסטין','מדינת פלסטין','الأراضي الفلسطينية','فلسطين','دولة فلسطين'];
+  const hidden=['any',...['name','name:he','name:en','name:latin','name_en','name_int'].map(k=>['in',['coalesce',['get',k],''],['literal',HIDE]])];
+  const label=['case',hidden,'',['coalesce',['get','name:he'],['get','name']]];
+  layers.forEach(l=>{if(l.type==='symbol'&&JSON.stringify(l.layout?.['text-field']||'').includes('name'))try{map.setLayoutProperty(l.id,'text-field',label)}catch(e){}});
   if(firstSym&&!map.getSource('sat')){
     map.addSource('sat',{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'});
     map.addLayer({id:'sat',type:'raster',source:'sat',layout:{visibility:mode==='sat'?'visible':'none'}},firstSym);
