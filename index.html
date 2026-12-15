@@ -821,7 +821,7 @@ async function showAdmin(tab){
   if(!store.user)return showAuth('admin');
   if(!isMgr())return showProfile();
   if(tab)adminTab=tab;
-  const tabs=[['mine','ההפגנות שלי'],['pending','לאישור'],['requests','בקשות ניהול'],...(isGen()?[['team','צוות']]:[])];
+  const tabs=[['mine','ההפגנות שלי'],['pending','לאישור'],['requests','בקשות ניהול'],...(isGen()?[['sugg','הצעות'],['team','צוות']]:[])];
   const head=`<h2>${esc(store.user.name)}</h2><p class="sub">${roleBadge()} ${CLOUD?esc(store.user.email):'חשבון הדגמה'}</p>
     <div class="tabs">${tabs.map(([k,n])=>`<button type="button" class="tab" data-tab="${k}" aria-pressed="${adminTab===k}">${n}</button>`).join('')}</div>`;
   const foot=`<div class="btns" style="margin-top:14px"><button class="btn ghost" type="button" data-close>סגירה</button><button class="btn ghost" type="button" id="logout">התנתקות</button></div>`;
@@ -837,7 +837,7 @@ async function showAdmin(tab){
     body=`<p class="sub">הפגנה מאומתת אחרי ${CONFIRMS_NEEDED} אישורים של מנהלים, או אישור אחד של מנהל כללי.</p>
     ${l.length?`<ul class="mine">${l.map(p=>{const did=(p.confirms||[]).includes(store.user.id);return`<li><span>${esc(p.title)}<br><small style="color:var(--mute)">${esc(p.place)} · ${esc(when(p))} · ${(p.confirms||[]).length}/${CONFIRMS_NEEDED}</small></span><button type="button" data-act="fly" data-id="${esc(p.id)}">במפה</button>${did?'<button type="button" disabled>אישרת</button>':`<button type="button" class="ok" data-act="confirm" data-id="${esc(p.id)}">אישור</button>`}</li>`}).join('')}</ul>`:'<p class="sub">אין הפגנות שממתינות לאישור</p>'}`;
   }
-  if(adminTab==='requests'||adminTab==='team')body='<p class="sub">טוען…</p>';
+  if(adminTab==='requests'||adminTab==='team'||adminTab==='sugg')body='<p class="sub">טוען…</p>';
   show(head+`<div id="tabBody">${body}</div>`+foot);
   panel.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showAdmin(b.dataset.tab));
   $('#logout').onclick=logout;
@@ -849,6 +849,26 @@ async function showAdmin(tab){
       try{await apiDelete(b.dataset.del);toast('ההפגנה נמחקה')}catch(e){toast(fbErr(e))}
       refresh();showAdmin();
     });
+  }
+  if(adminTab==='sugg'){
+    let list=[];
+    try{list=await (await fetch('suggested.json?'+Date.now())).json()}catch(e){$('#tabBody').innerHTML='<p class="err">לא הצלחנו לטעון את ההצעות</p>';return}
+    if(adminTab!=='sugg')return;
+    let done={};try{done=JSON.parse(localStorage.getItem('pm.sugg')||'{}')}catch(e){}
+    const exists=x=>all().some(p=>p.date===x.date&&(norm(p.title)===norm(x.title)||dist([p.lat,p.lng],[x.lat,x.lng])<300));
+    list=list.filter(x=>!done[x.key]&&x.date>=dayOff(0));
+    const tb=$('#tabBody');
+    tb.innerHTML=`<p class="sub">הפגנות שנמצאו בחיפוש ברשת. בודקים ולוחצים "פרסום" – ההפגנה עולה תחת החשבון שלך.</p>`+(list.length?`<ul class="mine">${list.map((x,i)=>`<li><span><b>${esc(x.title)}</b><br><small style="color:var(--mute)">${esc(x.place)} · ${esc(x.date.split('-').reverse().join('.'))} ${esc(x.time)} · ${esc(x.org)}</small><br><small>${esc(x.note||'')} · <a href="${esc(x.source)}" target="_blank" rel="noopener">מקור</a></small></span>${exists(x)?'<button type="button" disabled>כבר במפה</button>':`<button type="button" class="ok" data-sp="${i}">פרסום</button>`}<button type="button" data-sk="${i}">דילוג</button></li>`).join('')}</ul>`:'<p class="sub">אין הצעות חדשות</p>');
+    const mark=k=>{done[k]=1;try{localStorage.setItem('pm.sugg',JSON.stringify(done))}catch(e){}};
+    tb.querySelectorAll('[data-sk]').forEach(b=>b.onclick=()=>{mark(list[+b.dataset.sk].key);showAdmin('sugg')});
+    tb.querySelectorAll('[data-sp]').forEach(b=>b.onclick=async()=>{
+      const x=list[+b.dataset.sp];b.disabled=true;b.textContent='מפרסם…';
+      const d={title:x.title,cat:x.cat,date:x.date,time:x.time,dur:x.dur,rad:x.rad,place:x.place,desc:x.desc,org:x.org,lat:x.lat,lng:x.lng};
+      try{await apiSave(d,true,!isGen());mark(x.key);toast('פורסם במפה');refresh()}
+      catch(e){b.disabled=false;b.textContent='פרסום';return toast((e?.code||'').includes('permission-denied')?'השרת חסם – ייתכן שצריך לחכות 10 דקות בין פרסומים':fbErr(e))}
+      showAdmin('sugg');
+    });
+    return;
   }
   if(adminTab==='requests'||adminTab==='team'){
     let list=[];
