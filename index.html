@@ -11,6 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="מפת ההפגנות">
+<link rel="canonical" href="https://protest-map.vercel.app/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="he_IL">
 <meta property="og:site_name" content="מפת ההפגנות">
@@ -34,6 +35,7 @@ body{margin:0;background:#07080b;color:var(--ink);font:16px/1.5 Heebo,system-ui,
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--me);outline-offset:2px}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .hp{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -67,6 +69,11 @@ body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;fi
 #layers.in{background:var(--ink);color:var(--bg)}
 
 </style>
+<div class="sr-only">
+  <h1>מפת ההפגנות – כל ההפגנות בישראל על מפה אחת</h1>
+  <p>מפת ההפגנות מרכזת את ההפגנות והמחאות בכל הארץ: תל אביב, ירושלים, חיפה, באר שבע ועוד. רואים איפה ומתי יש הפגנה, מה מתקיים עכשיו, כמה אנשים מגיעים, ואילו הפגנות קרובות אליך. המפה מתעדכנת בזמן אמת, ומארגנים מאושרים יכולים לפרסם הפגנות חדשות.</p>
+  <p><a href="legal.html">הצהרת נגישות, מדיניות פרטיות ותנאי שימוש</a></p>
+</div>
 <div id="app">
   <div id="map" aria-label="מפת הפגנות"></div>
 
