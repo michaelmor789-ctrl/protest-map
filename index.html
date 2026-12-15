@@ -233,6 +233,10 @@ body.picking #map{cursor:crosshair}
 .box{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);margin-top:12px;font-size:15px}
 .mine button.ok{background:var(--red);color:#fff}
 .acts button.del{color:var(--red);border-color:var(--red)}
+.when{border:0;padding:0;margin:0;display:grid;gap:8px}.when legend{font-size:14px;font-weight:500;padding:0;margin-bottom:4px}
+.qk{display:flex;flex-wrap:wrap;gap:6px}.qk button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 14px;min-height:40px;font-size:15px}
+.qk button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.more{border:1px solid var(--line);border-radius:14px;padding:10px 12px}.more summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}.more[open] summary{margin-bottom:10px}.more label{margin-top:10px}
 .rem{display:flex;align-items:center;gap:10px;font-size:15px;margin-top:14px;cursor:pointer}
 .rem input{width:20px;height:20px;accent-color:var(--red);margin:0}
 .gbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;margin-top:14px}
@@ -908,25 +912,39 @@ function showForm(edit){
   if(!isMgr())return showProfile();
   if(edit!==undefined||!draft)draft=edit?{...edit}:{title:'',cat:CATS[0],date:dayOff(1),time:'18:00',dur:2,rad:200,place:'',desc:'',org:'',lat:null,lng:null};
   openedAt=Date.now();
-  show(`<h2>${draft.id?'עריכת הפגנה':'הפגנה חדשה'}</h2><p class="sub">הפרטים יופיעו במפה ובשם המארגנ/ת שתבחרו</p>
+  const lastOrg=(()=>{try{return localStorage.getItem('pm.lastOrg')||''}catch(e){return''}})();
+  if(!draft.org)draft.org=lastOrg;
+  const sat=(()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+((6-d.getDay()+7)%7));return ymd(d)})();
+  const DQ=[[dayOff(0),'היום'],[dayOff(1),'מחר'],[sat,'מוצ״ש']];
+  const TQ=['18:00','19:00','19:30','20:00','20:30','21:00'];
+  show(`<h2>${draft.id?'עריכת הפגנה':'הפגנה חדשה'}</h2><p class="sub">איפה, מתי ומי מארגן. כל השאר אופציונלי.</p>
   <form class="f" id="pf" novalidate>
-    <label>כותרת<input name="title" maxlength="70" required value="${esc(draft.title)}"></label>
-    <label>נושא<select name="cat">${CATS.map(c=>`<option ${c===draft.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
-    <div class="row"><label>תאריך<input name="date" type="date" min="${dayOff(0)}" max="${dayOff(60)}" value="${esc(draft.date)}" required></label><label>שעה<input name="time" type="time" value="${esc(draft.time)}" required></label></div>
-    <label>משך משוער<select name="dur">${[1,2,3,4,6].map(h=>`<option value="${h}" ${+draft.dur===h?'selected':''}>${h===1?'שעה':h===2?'שעתיים':h+' שעות'}</option>`).join('')}</select></label>
-    <label>מקום (כתובת, שם מקום או סתם "כיכר רבין")<input name="place" maxlength="80" required autocomplete="off" placeholder="למשל: דיזנגוף 50 תל אביב" value="${esc(draft.place)}"></label>
+    <label>איפה?<input name="place" maxlength="80" required autocomplete="off" placeholder="למשל: קפלן תל אביב, כיכר הבימה" value="${esc(draft.place)}"></label>
     <div class="geo" id="geo" aria-live="polite"></div>
     <ul class="addrres" id="addrRes"></ul>
-    <label>רדיוס ההפגנה<select name="rad">${[100,200,300,500,1000].map(r=>`<option value="${r}" ${+draft.rad===r?'selected':''}>${r<1000?r+' מטר':'ק״מ'}</option>`).join('')}</select></label>
-    <label>שם המארגנ/ת שיוצג<input name="org" maxlength="40" required value="${esc(draft.org)}"></label>
-    <label>פרטים<textarea name="desc" maxlength="400">${esc(draft.desc)}</textarea></label>
-    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <fieldset class="when"><legend>מתי?</legend>
+      <div class="qk" id="qDate">${DQ.map(([d,n])=>`<button type="button" data-d="${d}" aria-pressed="${draft.date===d}">${n}</button>`).join('')}</div>
+      <div class="qk" id="qTime">${TQ.map(t=>`<button type="button" data-t="${t}" aria-pressed="${draft.time===t}">${t}</button>`).join('')}</div>
+      <div class="row"><label>תאריך<input name="date" type="date" min="${dayOff(0)}" max="${dayOff(60)}" value="${esc(draft.date)}" required></label><label>שעה<input name="time" type="time" value="${esc(draft.time)}" required></label></div>
+    </fieldset>
+    <label>מי מארגן?<input name="org" maxlength="40" required placeholder="למשל: מחאת קפלן, ועד השכונה" value="${esc(draft.org)}"></label>
+    <label>נושא<select name="cat">${CATS.map(c=>`<option ${c===draft.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
+    <details class="more"><summary>עוד אפשרויות: כותרת, פרטים, משך ורדיוס</summary>
+      <label>כותרת (אם ריק, תיווצר אוטומטית)<input name="title" maxlength="70" value="${esc(draft.title)}" placeholder="למשל: ${esc(CATS[0])} – קפלן"></label>
+      <label>פרטים<textarea name="desc" maxlength="400" placeholder="מה מביאים, מאיפה יוצאים, הסעות…">${esc(draft.desc)}</textarea></label>
+      <div class="row"><label>משך משוער<select name="dur">${[1,2,3,4,6].map(h=>`<option value="${h}" ${+draft.dur===h?'selected':''}>${h===1?'שעה':h===2?'שעתיים':h+' שעות'}</option>`).join('')}</select></label>
+      <label>רדיוס<select name="rad">${[100,200,300,500,1000].map(r=>`<option value="${r}" ${+draft.rad===r?'selected':''}>${r<1000?r+' מטר':'ק״מ'}</option>`).join('')}</select></label></div>
+    </details>
     <p class="err" id="err"></p>
     <div class="btns"><button class="btn" type="submit">${draft.id?'שמירת שינויים':'פרסום ההפגנה'}</button><button class="btn ghost" type="button" data-close>ביטול</button></div>
   </form>`);
   const f=$('#pf');
   const grab=()=>{const d=new FormData(f);['title','cat','date','time','place','org','desc'].forEach(k=>draft[k]=String(d.get(k)||'').trim());draft.dur=+d.get('dur')||2;draft.rad=+d.get('rad')||200};
   f.rad.onchange=()=>{draft.rad=+f.rad.value;pushData()};
+  const syncQ=()=>{f.querySelectorAll('[data-d]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===f.date.value));f.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===f.time.value))};
+  f.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{f.date.value=b.dataset.d;if(b.textContent==='מוצ״ש'&&f.time.value<'19:00')f.time.value='20:00';syncQ()});
+  f.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{f.time.value=b.dataset.t;syncQ()});
+  f.date.onchange=f.time.onchange=syncQ;
   const geo=$('#geo'),ar=$('#addrRes');
   let gt=null,gseq=0,geoList=[];
   const geoMsg=(html)=>{geo.innerHTML=html;const pb=geo.querySelector('#pickBtn');if(pb)pb.onclick=pickOnMap;const ob=geo.querySelector('#otherBtn');if(ob)ob.onclick=showOthers};
@@ -952,8 +970,8 @@ function showForm(edit){
   if(!draft.lat&&draft.place)runGeo(false);
   f.onsubmit=async e=>{
     e.preventDefault();grab();const err=$('#err');
-    if(draft.title.length<6)return err.textContent='כותרת קצרה מדי';
-    if(!draft.place)return err.textContent='חסר מקום';
+    if(!draft.place)return err.textContent='כתבו איפה ההפגנה';
+    if(draft.title.length<6)draft.title=(`${draft.cat} – ${draft.place.split(',')[0].trim()}`).slice(0,70);
     if((draft.org||'').trim().length<2)return err.textContent='חסר שם מארגן/ת – כתבו למשל את שם הקבוצה';
     if((draft.desc||'').length>400)return err.textContent='הפרטים ארוכים מדי (עד 400 תווים)';
     if(!draft.lat){err.textContent='מחפש את המיקום…';await runGeo(true);if(!draft.lat)return err.textContent='לא מצאנו את המקום. נסו לכתוב אחרת או סמנו על המפה';err.textContent=''}
@@ -974,6 +992,7 @@ function showForm(edit){
       if((x?.code||'').includes('permission-denied'))return err.textContent=isNew?'השרת חסם את הפרסום. אם פרסמת הפגנה ב-10 הדקות האחרונות, חכו כמה דקות ונסו שוב.':'השרת חסם את השמירה.';
       return err.textContent=fbErr(x);
     }
+    try{localStorage.setItem('pm.lastOrg',draft.org)}catch(e){}
     const ll=[draft.lat,draft.lng],wasEdit=!isNew;
     draft=null;tmpOn=false;
     refresh();closeModal();map.flyTo({center:[ll[1],ll[0]],zoom:14});toast(wasEdit?'השינויים נשמרו':newPending?`נשלחה לאישור – תופיע לציבור אחרי ${CONFIRMS_NEEDED} אישורי מנהלים או אישור של מנהל כללי`:'ההפגנה פורסמה במפה');
