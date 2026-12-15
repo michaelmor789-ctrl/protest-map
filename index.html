@@ -288,7 +288,6 @@ const FIREBASE_CONFIG={
 };
 /* ================================================================================================ */
 const CLOUD=!!FIREBASE_CONFIG;
-const OWNER_EMAIL='michaelmor789@gmail.com'; // המנהל הראשי: מקבל אוטומטית את התפקיד super
 let fbReady=false,auth=null,db=null,cloudList=[];
 
 SEED.push({id:'s14',title:'מחאת הורים על הסעות לבתי ספר',cat:'חינוך',lat:32.1663,lng:34.8436,place:'כיכר העירייה, הרצליה',date:dayOff(3),time:'17:00',org:'הורים הרצליה',desc:'עצרת מול העירייה. ממתינה לאישור מנהלים.',going:0,owner:'d3',verified:false,reports:0,dur:2,confirms:[],rad:200});
@@ -589,11 +588,9 @@ async function initCloud(){
       if(unsubUser){unsubUser();unsubUser=null}
       if(!u){store.user=null;setAcct();refresh();return}
       const ref=db.collection('users').doc(u.uid);
-      const owner=u.emailVerified&&(u.email||'').toLowerCase()===OWNER_EMAIL;
       try{
         const d=await ref.get();
-        if(!d.exists)await ref.set({name:u.displayName||'משתמש/ת',email:u.email||'',role:owner?'super':'user',requested:false,about:'',createdAt:TS()});
-        else if(owner&&d.data().role!=='super')await ref.update({role:'super'});
+        if(!d.exists)await ref.set({name:u.displayName||'משתמש/ת',email:u.email||'',role:'user',requested:false,about:'',createdAt:TS()});
       }catch(e){toast(fbErr(e))}
       unsubUser=ref.onSnapshot(d=>{
         const x=d.data()||{},was=store.user?.role;
@@ -656,7 +653,7 @@ async function apiReport(p){
 /* users / roles */
 async function listUsers(kind){
   if(!CLOUD)return store.users.filter(u=>kind==='requests'?u.requested&&u.role==='user':['manager','general'].includes(u.role));
-  const q=kind==='requests'?db.collection('users').where('requested','==',true):db.collection('users').where('role','in',['manager','general']);
+  const q=kind==='requests'?db.collection('users').where('requested','==',true).where('role','==','user'):db.collection('users').where('role','in',['manager','general']);
   const snap=await q.limit(100).get();
   return snap.docs.map(d=>({id:d.id,...d.data()})).filter(u=>kind!=='requests'||u.role==='user');
 }
@@ -880,7 +877,7 @@ async function geocode(t,withNominatim){
 function showForm(edit){
   if(!store.user)return showAuth('admin');
   if(!isMgr())return showProfile();
-  if(edit!==undefined||!draft)draft=edit?{...edit}:{title:'',cat:CATS[0],date:dayOff(1),time:'18:00',dur:2,rad:200,place:'',desc:'',org:store.user.name,lat:null,lng:null};
+  if(edit!==undefined||!draft)draft=edit?{...edit}:{title:'',cat:CATS[0],date:dayOff(1),time:'18:00',dur:2,rad:200,place:'',desc:'',org:'',lat:null,lng:null};
   openedAt=Date.now();
   show(`<h2>${draft.id?'עריכת הפגנה':'הפגנה חדשה'}</h2><p class="sub">הפרטים יופיעו במפה ובשם המארגנ/ת שתבחרו</p>
   <form class="f" id="pf" novalidate>
