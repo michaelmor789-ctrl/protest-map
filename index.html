@@ -155,6 +155,8 @@ body.sheet-open #sheet{transform:none}
 .side b{font-size:14px;line-height:1.25}
 .side small{font-size:13px;color:var(--mute)}
 .side .ver{color:var(--me);font-weight:700}
+.legal{flex:none;margin:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);text-align:center;font-size:13px;color:var(--mute)}
+.legal a{color:inherit;display:inline-block;padding:6px 2px}
 .empty{padding:48px 24px;text-align:center;color:var(--mute);display:grid;justify-items:center;gap:10px}
 .empty svg{width:72px;height:72px;color:var(--red);opacity:.85}
 .empty b{font-size:18px;color:var(--ink)}
@@ -167,6 +169,7 @@ body.sheet-open #sheet{transform:none}
   <div class="sh"><h2 id="sheetTitle">הפגנות פתוחות</h2><button class="close" id="closeSheet" type="button" aria-label="סגירה">×</button></div>
   <div class="chips" id="chips"></div>
   <ul id="list"></ul>
+  <p class="legal"><a href="legal.html#accessibility">הצהרת נגישות</a> · <a href="legal.html#privacy">פרטיות</a> · <a href="legal.html#terms">תנאי שימוש</a> · <a href="legal.html#contact">יצירת קשר</a></p>
 </section>
 
 <style>
@@ -731,6 +734,7 @@ function showAuth(kind='user',why){
   <button class="btn gbtn" type="button" id="gsign">${G_ICON}<span>${CLOUD?'התחברות עם Google':'כניסה להדגמה'}</span></button>
   <p class="err" id="err"></p>
   <p class="note">${CLOUD?'השם והמייל שלך מגוגל לא מוצגים לציבור. מנהלים רואים אותם רק כשאתה מבקש/ת הרשאת ניהול.':'מצב הדגמה: עד שיוגדר Firebase אין התחברות אמיתית, והנתונים נשמרים רק בדפדפן הזה.'}</p>
+  <p class="note">בהתחברות את/ה מסכים/ה ל<a href="legal.html#terms">תנאי השימוש</a> ול<a href="legal.html#privacy">מדיניות הפרטיות</a>.</p>
   <div class="btns" style="margin-top:12px"><button class="btn ghost" type="button" data-close>ביטול</button></div>`);
   panel.querySelectorAll('[data-auth]').forEach(b=>b.onclick=()=>showAuth(b.dataset.auth,why));
   $('#gsign').onclick=async()=>{
