@@ -913,7 +913,6 @@ function showForm(edit){
   if(edit!==undefined||!draft)draft=edit?{...edit}:{title:'',cat:CATS[0],date:dayOff(1),time:'18:00',dur:2,rad:200,place:'',desc:'',org:'',lat:null,lng:null};
   openedAt=Date.now();
   const lastOrg=(()=>{try{return localStorage.getItem('pm.lastOrg')||''}catch(e){return''}})();
-  if(!draft.org)draft.org=lastOrg;
   const sat=(()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+((6-d.getDay()+7)%7));return ymd(d)})();
   const DQ=[[dayOff(0),'היום'],[dayOff(1),'מחר'],[sat,'מוצ״ש']];
   const TQ=['18:00','19:00','19:30','20:00','20:30','21:00'];
@@ -927,7 +926,7 @@ function showForm(edit){
       <div class="qk" id="qTime">${TQ.map(t=>`<button type="button" data-t="${t}" aria-pressed="${draft.time===t}">${t}</button>`).join('')}</div>
       <div class="row"><label>תאריך<input name="date" type="date" min="${dayOff(0)}" max="${dayOff(60)}" value="${esc(draft.date)}" required></label><label>שעה<input name="time" type="time" value="${esc(draft.time)}" required></label></div>
     </fieldset>
-    <label>מי מארגן?<input name="org" maxlength="40" required placeholder="למשל: מחאת קפלן, ועד השכונה" value="${esc(draft.org)}"></label>
+    <label>מי מארגן?<input name="org" maxlength="40" required value="${esc(draft.org)}"></label>
     <label>נושא<select name="cat">${CATS.map(c=>`<option ${c===draft.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
     <details class="more"><summary>עוד אפשרויות: כותרת, פרטים, משך ורדיוס</summary>
       <label>כותרת (אם ריק, תיווצר אוטומטית)<input name="title" maxlength="70" value="${esc(draft.title)}" placeholder="למשל: ${esc(CATS[0])} – קפלן"></label>
