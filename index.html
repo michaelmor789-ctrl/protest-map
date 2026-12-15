@@ -586,7 +586,15 @@ function fbErr(e){
   if(c==='auth/unauthorized-domain')return 'הדומיין לא מאושר ב-Firebase (Authentication ← Settings ← Authorized domains)';
   return 'משהו השתבש: '+(e?.message||c);
 }
+/* גיבוי מקומי: אם Firebase לא זמין (למשל נגמרה המכסה היומית) מציגים את ההפגנות האחרונות שנשמרו במכשיר */
+const CACHE_KEY='pm.cache.v1';
+function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),list:cloudList.map(p=>{const{createdAt,...r}=p;return r})}))}catch(e){}}
+function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY));if(c&&c.list&&Date.now()-c.t<3*864e5){cloudList=c.list;refresh();return true}}catch(e){}return false}
+function initCloudRetry(){if(!db)return;db.collection('protests').where('date','>=',dayOff(-1)).get().then(snap=>{
+  cloudList=snap.docs.map(d=>{const x=d.data();return{...x,id:d.id,going:x.goingCount||0,reports:x.reportCount||0,confirms:x.confirms||[]}});saveCache();refresh();
+}).catch(()=>setTimeout(initCloudRetry,10*60*1000))}
 async function initCloud(){
+  loadCache();
   try{
     const base='https://www.gstatic.com/firebasejs/10.12.2/';
     for(const f of ['firebase-app-compat.js','firebase-auth-compat.js','firebase-firestore-compat.js'])await loadScript(base+f);
@@ -613,8 +621,12 @@ async function initCloud(){
     });
     db.collection('protests').where('date','>=',dayOff(-1)).onSnapshot(snap=>{
       cloudList=snap.docs.map(d=>{const x=d.data();return{...x,id:d.id,going:x.goingCount||0,reports:x.reportCount||0,confirms:x.confirms||[]}});
-      refresh();refreshPopup(popupId);
-    },e=>toast(fbErr(e)));
+      saveCache();refresh();refreshPopup(popupId);
+    },e=>{
+      console.warn('protests listener failed',e);
+      if(loadCache())toast('השרת עמוס כרגע – מוצגות ההפגנות כפי שנשמרו לאחרונה');else toast(fbErr(e));
+      setTimeout(initCloudRetry,5*60*1000);
+    });
   }catch(e){console.error(e);toast('לא הצלחנו להתחבר לשרת')}
 }
 const pRef=id=>db.collection('protests').doc(id);
