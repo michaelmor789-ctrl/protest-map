@@ -95,7 +95,7 @@ service cloud.firestore {
       allow read: if true;
 
       // רק מנהל מאושר פותח הפגנה. של מנהל כללי מאומתת מיד, של מנהל רגיל ממתינה.
-      // לכל היותר הפגנה חדשה אחת ב-10 דקות לכל מנהל.
+      // לכל היותר הפגנה חדשה אחת ב-10 דקות לכל מנהל (המנהל הראשי פטור).
       allow create: if isMgr()
         && request.resource.data.keys().hasOnly(contentKeys().concat(['owner', 'verified', 'confirms', 'goingCount', 'reportCount', 'createdAt']))
         && request.resource.data.keys().hasAll(contentKeys())
@@ -107,7 +107,7 @@ service cloud.firestore {
         && request.resource.data.reportCount == 0
         && request.resource.data.createdAt == request.time
         && getAfter(userPath(uid())).data.lastCreate == request.time
-        && (get(userPath(uid())).data.get('lastCreate', null) == null
+        && (isSuper() || get(userPath(uid())).data.get('lastCreate', null) == null
             || get(userPath(uid())).data.lastCreate < request.time - duration.value(10, 'm'));
 
       // עריכה: היוצר (כל עוד הוא מנהל), רק שדות התוכן.
