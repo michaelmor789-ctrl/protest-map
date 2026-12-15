@@ -146,8 +146,8 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/protests/$(pid)/reports/$(uid()))
         && existsAfter(/databases/$(database)/documents/protests/$(pid)/reports/$(uid()));
 
-      // מחיקה: היוצר, או מנהל כללי / ראשי.
-      allow delete: if signedIn() && (resource.data.owner == uid() || isGen());
+      // מחיקה: רק המנהל הראשי.
+      allow delete: if isSuper();
 
       // מי מגיע: כל משתמש רואה רק את עצמו.
       match /going/{u} {

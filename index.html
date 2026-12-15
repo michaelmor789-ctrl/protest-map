@@ -225,6 +225,7 @@ body.picking #map{cursor:crosshair}
 .tab[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .box{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);margin-top:12px;font-size:15px}
 .mine button.ok{background:var(--red);color:#fff}
+.acts button.del{color:var(--red);border-color:var(--red)}
 .rem{display:flex;align-items:center;gap:10px;font-size:15px;margin-top:14px;cursor:pointer}
 .rem input{width:20px;height:20px;accent-color:var(--red);margin:0}
 .gbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;margin-top:14px}
@@ -440,7 +441,7 @@ function actsHtml(p){
   const canConfirm=isMgr()&&!p.verified&&p.owner!==store.user?.id&&!(p.confirms||[]).includes(store.user?.id);
   return`<div class="acts">${canConfirm?`<button type="button" data-act="confirm" data-id="${esc(p.id)}">${isGen()?'אישור כמנהל כללי':'אישור ההפגנה'}</button>`:''}<button type="button" data-act="go" data-id="${esc(p.id)}" class="${g?'on':''}">${g?'✓ מגיע/ה':'אני מגיע/ה'}</button>
   <button type="button" data-act="nav" data-id="${esc(p.id)}">ניווט</button>
-  <button type="button" data-act="report" data-id="${esc(p.id)}" ${r?'disabled':''}>${r?'דווח':'דיווח'}</button></div>`;
+  <button type="button" data-act="report" data-id="${esc(p.id)}" ${r?'disabled':''}>${r?'דווח':'דיווח'}</button>${isSuper()?`<button type="button" class="del" data-act="del" data-id="${esc(p.id)}">מחיקה</button>`:''}</div>`;
 }
 function drawMarkers(){pushData()}
 
@@ -681,6 +682,13 @@ document.addEventListener('click',async e=>{
   const a=b.dataset.act;
   if(a==='fly')return fly(id);
   if(!p)return;
+  if(a==='del'){
+    if(!isSuper())return;
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='בטוח? לחצו שוב';return}
+    b.disabled=true;
+    try{await apiDelete(id);toast('ההפגנה נמחקה');if(popup&&popupId===id)popup.remove()}catch(err){toast(fbErr(err));b.disabled=false}
+    refresh();return;
+  }
   if(a==='nav'){const u=`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;const w=window.open(u,'_blank','noopener');if(!w)toast('קישור ניווט: '+u);return}
   const need={go:'כדי לסמן הגעה צריך להתחבר',confirm:'אישור הפגנות זמין למנהלים בלבד',report:'כדי לדווח צריך להתחבר'}[a];
   if(!need)return;
@@ -795,7 +803,8 @@ async function showAdmin(tab){
   if(adminTab==='mine'){
     const mine=all().filter(p=>p.owner===store.user.id);
     body=`<button class="btn" type="button" id="newP" style="width:100%">+ פתיחת הפגנה חדשה</button>
-    ${mine.length?`<ul class="mine">${mine.map(p=>`<li><span>${esc(p.title)}<br><small style="color:var(--mute)">${esc(when(p))}${p.verified?' · מאומתת':` · ממתינה (${(p.confirms||[]).length}/${CONFIRMS_NEEDED})`}</small></span><button type="button" data-edit="${esc(p.id)}">עריכה</button><button type="button" data-del="${esc(p.id)}">מחיקה</button></li>`).join('')}</ul>`:'<p class="sub" style="margin-top:10px">עוד לא פתחת הפגנות</p>'}`;
+    ${mine.length?`<ul class="mine">${mine.map(p=>`<li><span>${esc(p.title)}<br><small style="color:var(--mute)">${esc(when(p))}${p.verified?' · מאומתת':` · ממתינה (${(p.confirms||[]).length}/${CONFIRMS_NEEDED})`}</small></span><button type="button" data-edit="${esc(p.id)}">עריכה</button>${isSuper()?`<button type="button" data-del="${esc(p.id)}">מחיקה</button>`:''}</li>`).join('')}</ul>`:'<p class="sub" style="margin-top:10px">עוד לא פתחת הפגנות</p>'}
+    ${isSuper()?'':'<p class="note">מחיקת הפגנות אפשרית רק למנהל הראשי. כדי לבטל הפגנה, ערכו את הפרטים או פנו למנהלים.</p>'}`;
   }
   if(adminTab==='pending'){
     const l=open().filter(p=>!p.verified&&p.owner!==store.user.id);
