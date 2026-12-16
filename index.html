@@ -486,30 +486,35 @@ function locFail(code,fromBtn){
   if(!me)$('#near').innerHTML='<strong>לא אותר מיקום</strong> · לחצו כאן';
   if(fromBtn)showLocHelp(code);else toast('לא הצלחנו לאתר את המיקום שלך');
 }
+const LOC_KEY='pm.loc';
+function saveLoc(){try{if(me)localStorage.setItem(LOC_KEY,JSON.stringify({ll:me,t:Date.now()}))}catch(e){}}
+function savedLoc(){try{const v=JSON.parse(localStorage.getItem(LOC_KEY));if(v&&Date.now()-v.t<14*864e5)return v.ll}catch(e){}return null}
 function locate(fromBtn){
   flyNext=true;
   if(me&&gpsOk&&fromBtn){map.flyTo({center:[me[1],me[0]],zoom:13});return}
   if(!window.isSecureContext)return locFail(-1,fromBtn);
   if(!navigator.geolocation)return locFail(0,fromBtn);
-  if(!me)$('#near').textContent='מאתר את המיקום שלך…';
-  let got=false,retried=false,failed=false;
-  const fail=c=>{if(got||failed)return;failed=true;locFail(c,fromBtn)};
-  const ok=pos=>{got=true;gpsOk=true;setMe([pos.coords.latitude,pos.coords.longitude],'gps')};
+  // מציגים מיד את המיקום האחרון שנשמר במכשיר, ומעדכנים כשמגיע מיקום חדש
+  if(!me){const sv=savedLoc();if(sv){setMe(sv,'saved');$('#near').textContent='מעדכן מיקום…'}else $('#near').textContent='מאתר את המיקום שלך…'}
+  let got=false,done=false,pending=2,lastErr=3;
+  const ok=pos=>{
+    const c=pos.coords;
+    if(got&&c.accuracy>(window._acc||1e9))return; // לא מחליפים מיקום מדויק במיקום גס
+    window._acc=c.accuracy;got=true;gpsOk=true;
+    setMe([c.latitude,c.longitude],'gps');saveLoc();
+  };
   const bad=e=>{
-    if(got||failed)return;
-    if(e.code===3&&!retried){
-      retried=true;
-      try{navigator.geolocation.getCurrentPosition(ok,bad,{enableHighAccuracy:false,timeout:15000,maximumAge:600000})}catch(x){return fail(0)}
-      setTimeout(()=>fail(3),17000);return;
-    }
-    if(watchId!=null){try{navigator.geolocation.clearWatch(watchId)}catch(x){}watchId=null}
-    fail(e.code);
+    lastErr=e&&e.code||3;
+    if(lastErr===1){done=true;if(watchId!=null){try{navigator.geolocation.clearWatch(watchId)}catch(x){}watchId=null}return locFail(1,fromBtn)}
+    if(--pending<=0&&!got&&!done){done=true;if(me){toast('מוצג המיקום האחרון שלך');}else locFail(lastErr,fromBtn)}
   };
   try{
+    // 1) מיקום מהיר ומשוער (Wi-Fi / סלולר), מקבל גם מיקום שמור מהדקות האחרונות
+    navigator.geolocation.getCurrentPosition(ok,bad,{enableHighAccuracy:false,timeout:8000,maximumAge:300000});
+    // 2) GPS מדויק שממשיך להתעדכן
     if(watchId!=null)navigator.geolocation.clearWatch(watchId);
-    watchId=navigator.geolocation.watchPosition(ok,bad,{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
-  }catch(e){return fail(0)}
-  setTimeout(()=>{if(!got&&!retried)bad({code:3})},12000);
+    watchId=navigator.geolocation.watchPosition(ok,bad,{enableHighAccuracy:true,timeout:25000,maximumAge:0});
+  }catch(e){return locFail(0,fromBtn)}
 }
 let pickFor='protest';
 function startPick(kind){
