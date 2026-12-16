@@ -481,8 +481,24 @@ function showLocHelp(code){
   $('#retryLoc').onclick=()=>{closeModal();locate(true)};
   $('#manualLoc').onclick=()=>{closeModal();startPick('me')};
 }
+const UA=navigator.userAgent||'';
+const IN_APP=/FBAN|FBAV|FB_IAB|Instagram|musical_ly|Bytedance|TikTok|GSA\/|Line\/|WhatsApp|Snapchat|Twitter|LinkedInApp|Telegram|wv\)/i.test(UA);
+const IS_IOS=/iPhone|iPad|iPod/i.test(UA);
+function openExternal(){
+  const u=location.href.replace(/^https?:\/\//,'');
+  if(IS_IOS)location.href='x-safari-https://'+u;
+  else location.href='intent://'+u+'#Intent;scheme=https;package=com.android.chrome;end';
+}
+function showInAppHelp(){
+  show(`<h2>לא הצלחנו לאתר את המיקום שלך</h2><p class="sub">נראה שהאתר נפתח בתוך אפליקציה (וואטסאפ, טיקטוק, אינסטגרם, גוגל וכו׳), ושם הגישה למיקום חסומה לעיתים קרובות. פתחו את האתר ב${IS_IOS?'ספארי':'כרום'} ואיתור המיקום יעבוד.</p>
+  <div class="btns"><button class="btn" type="button" id="openExt">פתיחה ב${IS_IOS?'ספארי':'כרום'}</button><button class="btn ghost" type="button" id="manualLoc">סימון על המפה</button></div>
+  <p class="note">אם הכפתור לא עובד: לחצו על ⋯ או על סמל השיתוף למעלה ← "פתיחה בדפדפן".</p>`);
+  $('#openExt').onclick=openExternal;
+  $('#manualLoc').onclick=()=>{closeModal();startPick('me')};
+}
 function locFail(code,fromBtn){
   lastLocErr=code;
+  if(IN_APP&&code!==-1&&!sessionStorage.getItem('pm.iah')){try{sessionStorage.setItem('pm.iah','1')}catch(e){}if(!me)$('#near').innerHTML='<strong>לא אותר מיקום</strong> · לחצו כאן';return showInAppHelp()}
   if(!me)$('#near').innerHTML='<strong>לא אותר מיקום</strong> · לחצו כאן';
   if(fromBtn)showLocHelp(code);else toast('לא הצלחנו לאתר את המיקום שלך');
 }
