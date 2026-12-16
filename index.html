@@ -865,7 +865,7 @@ async function showAdmin(tab){
       const x=list[+b.dataset.sp];b.disabled=true;b.textContent='מפרסם…';
       const d={title:x.title,cat:x.cat,date:x.date,time:x.time,dur:x.dur,rad:x.rad,place:x.place,desc:x.desc,org:x.org,lat:x.lat,lng:x.lng};
       try{await apiSave(d,true,!isGen());mark(x.key);toast('פורסם במפה');refresh()}
-      catch(e){b.disabled=false;b.textContent='פרסום';return toast((e?.code||'').includes('permission-denied')?'השרת חסם – ייתכן שצריך לחכות 10 דקות בין פרסומים':fbErr(e))}
+      catch(e){b.disabled=false;b.textContent='פרסום';return toast((e?.code||'').includes('permission-denied')?'השרת חסם – צריך לפרסם את הכללים המעודכנים ב-Firebase':fbErr(e))}
       showAdmin('sugg');
     });
     return;
