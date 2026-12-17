@@ -117,9 +117,11 @@ body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;fi
 #results button{width:100%;text-align:start;border:0;background:none;padding:10px;border-radius:12px;display:grid;gap:2px}
 #results button:hover,#results button:focus-visible{background:var(--red2)}
 #results small{color:var(--mute);font-size:14px}
+#locPill{display:flex;align-items:center;gap:4px;width:max-content;max-width:100%;margin:0 auto 8px;background:var(--card);border-radius:99px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:4px 6px 4px 4px;font-size:14px}#locPill[hidden]{display:none}#locPill button{border:0;background:none;color:var(--ink);font:inherit;padding:6px 10px;cursor:pointer}#locPill #locPillGo{font-weight:700}#locPill #locPillX{color:var(--mute);padding:6px 8px}
 #results .none{padding:12px;color:var(--mute)}
 </style>
   <div class="dock">
+    <div id="locPill" hidden><button type="button" id="locPillGo">📍 הפעילו מיקום כדי לראות מה הכי קרוב אליכם</button><button type="button" id="locPillX" aria-label="סגירה">✕</button></div>
     <ul id="results" role="listbox" aria-label="תוצאות חיפוש"></ul>
     <form class="bar" id="searchForm" role="search">
       <label>
@@ -514,9 +516,9 @@ function showInAppHelp(){
 function locFail(code,fromBtn){
   lastLocErr=code;
   trackOnce('loc_fail');
-  if(IN_APP&&code!==-1&&!sessionStorage.getItem('pm.iah')){try{sessionStorage.setItem('pm.iah','1')}catch(e){}if(!me)$('#near').innerHTML='<strong>לא אותר מיקום</strong> · לחצו כאן';return showInAppHelp()}
   if(!me)$('#near').innerHTML='<strong>לא אותר מיקום</strong> · לחצו כאן';
-  if(fromBtn)showLocHelp(code);else toast('לא הצלחנו לאתר את המיקום שלך');
+  if(fromBtn)return (IN_APP&&code!==-1)?showInAppHelp():showLocHelp(code);
+  if(!me&&!sessionStorage.getItem('pm.lpx'))$('#locPill').hidden=false;
 }
 const LOC_KEY='pm.loc';
 function saveLoc(){try{if(me)localStorage.setItem(LOC_KEY,JSON.stringify({ll:me,t:Date.now()}))}catch(e){}}
@@ -532,7 +534,7 @@ function locate(fromBtn){
   const ok=pos=>{
     const c=pos.coords;
     if(got&&c.accuracy>(window._acc||1e9))return; // לא מחליפים מיקום מדויק במיקום גס
-    window._acc=c.accuracy;got=true;gpsOk=true;trackOnce('loc_ok');
+    window._acc=c.accuracy;got=true;gpsOk=true;trackOnce('loc_ok');$('#locPill').hidden=true;
     setMe([c.latitude,c.longitude],'gps');saveLoc();
   };
   const bad=e=>{
@@ -555,6 +557,8 @@ function startPick(kind){
   document.body.classList.add('picking');
 }
 $('#locate').onclick=()=>locate(true);
+$('#locPillGo').onclick=()=>{$('#locPill').hidden=true;locate(true)};
+$('#locPillX').onclick=()=>{$('#locPill').hidden=true;try{sessionStorage.setItem('pm.lpx','1')}catch(e){}};
 $('#near').onclick=()=>{if(!me)return showLocHelp(lastLocErr??3);filter='near';openSheet()};
 
 /* search */
