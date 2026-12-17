@@ -90,7 +90,7 @@ body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;fi
       <button id="near" type="button">מאתר את המיקום שלך…</button>
     </div>
     <div class="sp"></div>
-    <button class="round" id="acct" type="button" aria-label="חשבון">
+    <button class="round" id="acct" type="button" aria-label="כניסה למארגנים">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
     </button>
   </div>
@@ -800,11 +800,11 @@ document.addEventListener('click',async e=>{
   if(a==='nav'){const u=`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;const w=window.open(u,'_blank','noopener');if(!w)toast('קישור ניווט: '+u);return}
   const need={go:'כדי לסמן הגעה צריך להתחבר',confirm:'אישור הפגנות זמין למנהלים בלבד',report:'כדי לדווח צריך להתחבר'}[a];
   if(!need)return;
-  if(a==='go'&&CLOUD&&!auth?.currentUser){
+  if((a==='go'||a==='report')&&CLOUD&&!auth?.currentUser){
     b.disabled=true;
     try{await auth.signInAnonymously()}catch(err){b.disabled=false;return showAuth('user',need)}
   }
-  if(!store.user&&a!=='go'&&(CLOUD||a!=='go'))return showAuth(a==='confirm'?'admin':'user',need);
+  if(!store.user&&a==='confirm')return showAuth(a==='confirm'?'admin':'user',need);
   if(a==='confirm'&&!isMgr())return toast(need);
   b.disabled=true;
   try{
@@ -844,9 +844,9 @@ function showAuth(kind='user',why){
   if(typeof kind!=='string'||!['user','admin'].includes(kind)){why=kind;kind='user'}
   openedAt=Date.now();
   const tab=(k,t)=>`<button type="button" class="tab" data-auth="${k}" aria-pressed="${kind===k}">${t}</button>`;
-  show(`<div class="tabs">${tab('user','כניסה כללית')}${tab('admin','כניסה למנהלים')}</div>
-  <h2>${kind==='admin'?'כניסה למנהלים':'כניסה כללית'}</h2>
-  <p class="sub">${esc(why||(kind==='admin'?'למנהלים מאושרים: פתיחת הפגנות, אישור הפגנות ואישור מנהלים חדשים. עוד לא מנהל/ת? אחרי הכניסה אפשר לשלוח בקשה.':'צפייה בהפגנות, סימון הגעה, דיווח ובקשה להיות מנהל/ת.'))}</p>
+  show(`<h2>כניסה למארגנים</h2>
+  <p class="sub">${esc(why||'רוצים רק לראות הפגנות ולסמן "אני מגיע/ה"? לא צריך להירשם – פשוט סוגרים את החלון.')}</p>
+  <p class="sub">הכניסה מיועדת למי שמארגן הפגנות: פתיחת הפגנה במפה, אישור הפגנות וניהול. אחרי הכניסה הראשונה שולחים בקשה להיות מארגן/ת.</p>
   ${CLOUD?'':`<form class="f" id="demoF" novalidate><label>שם לתצוגה (הדגמה)<input name="name" maxlength="40" required autocomplete="nickname"></label>
     <label>להיכנס להדגמה בתור<select name="role">${(kind==='admin'?['manager','general','super','user']:['user','manager','general','super']).map(r=>`<option value="${r}">${ROLE_NAMES[r]}</option>`).join('')}</select></label>
     <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"></form>`}
