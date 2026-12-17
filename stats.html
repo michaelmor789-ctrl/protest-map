@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#0e1015);--ink:light-dark(#14161b,#eef0f4);--mute:light-dark(#5d626c,#a3a9b5);--card:light-dark(#ffffff,#1a1d25);--line:light-dark(#e3e1db,#2a2e38);--grid:light-dark(#ecebe6,#23262f);--red:#e5322d;--bar:light-dark(#e5322d,#f0544f);--bar2:light-dark(#f6b3b0,#7a2b29)}
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#0e1015);--ink:light-dark(#14161b,#eef0f4);--mute:light-dark(#5d626c,#a3a9b5);--card:light-dark(#ffffff,#1a1d25);--line:light-dark(#e3e1db,#2a2e38);--grid:light-dark(#ecebe6,#23262f);--red:#e5322d;--bar:light-dark(#e5322d,#f0544f);--bar2:light-dark(#f6b3b0,#7a2b29);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);--s5:light-dark(#ee7fac,#e24d8b);--s6:light-dark(#008a17,#0aac23);--s7:light-dark(#6a4ce2,#9887ef);--s8:light-dark(#ec4647,#eb6263)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Heebo,system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) 14px 40px}
 .wrap{max-width:1100px;margin:0 auto}
@@ -42,7 +42,7 @@ svg{display:block;width:100%;height:auto;overflow:visible}
 .split i{display:block;height:100%}
 .leg{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
 .leg span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-inline-end:6px;vertical-align:-1px}
-.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 10px;border-radius:8px;opacity:0;transition:opacity .1s;z-index:9;white-space:nowrap}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 10px;border-radius:8px;opacity:0;transition:opacity .1s;z-index:9;white-space:nowrap;line-height:1.55}
 .center{max-width:420px;margin:12vh auto;text-align:center}
 .note{color:var(--mute);font-size:12.5px;margin-top:8px}
 details{margin-top:12px}summary{cursor:pointer;color:var(--mute);font-size:13px}
@@ -64,6 +64,8 @@ const fmt=n=>(+n||0).toLocaleString('he-IL');
 const pct=(a,b)=>b?Math.round(a/b*100)+'%':'–';
 const SRC=[['direct','ישיר / קישור'],['whatsapp','וואטסאפ'],['tiktok','טיקטוק'],['instagram','אינסטגרם'],['facebook','פייסבוק'],['telegram','טלגרם'],['google','גוגל'],['twitter','X / טוויטר'],['other','אחר']];
 let auth,db,RANGE=7,DATA=null;
+// סדר קבוע: הצבע הולך עם הפלטפורמה, לא עם הדירוג
+const STACK=[['facebook','פייסבוק','--s1',['src_facebook']],['instagram','אינסטגרם','--s2',['src_instagram']],['whatsapp','וואטסאפ','--s3',['src_whatsapp']],['google','גוגל','--s4',['src_google']],['tiktok','טיקטוק','--s5',['src_tiktok']],['telegram','טלגרם','--s6',['src_telegram']],['direct','ישיר / קישור','--s7',['src_direct']],['other','אחר','--s8',['src_other','src_twitter']]];
 const load=u=>new Promise((r,j)=>{const s=document.createElement('script');s.src=u;s.onload=r;s.onerror=j;document.head.appendChild(s)});
 const dayStr=d=>d.toISOString().slice(0,10);
 const days=n=>{const out=[];const t=new Date();for(let i=n-1;i>=0;i--){const d=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()-i));out.push(dayStr(d))}return out};
@@ -127,8 +129,8 @@ function render(){
     <div class="card k"><div class="l">מבקרים חדשים</div><div class="n">${pct(neu,v)}</div><div class="d">${fmt(neu)} נכנסו בפעם הראשונה</div></div>
     <div class="card k"><div class="l">לחיצות "אני מגיע/ה"</div><div class="n">${fmt(sum(cur,'going'))}</div><div class="d">${fmt(sum(cur,'login'))} כניסות עם חשבון</div></div>
 
-    <div class="card w8"><h2>כניסות לפי יום</h2><div id="line"></div>
-      <details><summary>טבלה</summary><table><tr><th>תאריך</th><th>כניסות</th><th>חדשים</th><th>"מגיע"</th></tr>${cur.slice().reverse().map(d=>`<tr><td>${label(d)}</td><td>${fmt(DATA.byDay[d].v)}</td><td>${fmt(DATA.byDay[d].new)}</td><td>${fmt(DATA.byDay[d].going)}</td></tr>`).join('')}</table></details>
+    <div class="card w8"><h2>כניסות לפי יום ופלטפורמה</h2><div class="leg" id="stackLeg" style="margin-bottom:8px"></div><div id="line"></div>
+      <details><summary>טבלה</summary><div style="overflow-x:auto"><table><tr><th>תאריך</th><th>סה״כ</th>${STACK.map(x=>`<th>${x[1]}</th>`).join('')}<th>חדשים</th><th>"מגיע"</th></tr>${cur.slice().reverse().map(d=>{const b=DATA.byDay[d];return`<tr><td>${label(d)}</td><td><b>${fmt(b.v)}</b></td>${STACK.map(x=>`<td>${fmt(x[3].reduce((a,k)=>a+(b[k]||0),0))}</td>`).join('')}<td>${fmt(b.new)}</td><td>${fmt(b.going)}</td></tr>`}).join('')}</table></div></details>
     </div>
     <div class="card w4"><h2><span class="live"></span>עכשיו באתר</h2>
       <div class="lv">
@@ -152,7 +154,7 @@ function render(){
   <p class="note">הנתונים נאספים בצורה אנונימית (ספירה בלבד, בלי פרטים אישיים). כל ביקור נספר פעם אחת בכל פתיחה של האתר. התאריכים לפי שעון UTC.</p>`;
   root.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{RANGE=+b.dataset.r;render()});
   $('#re').onclick=fetchAll;
-  drawLine(cur);drawSrc(cur);drawHours(cur);
+  drawStack(cur);drawSrc(cur);drawHours(cur);
 }
 
 let _rz;addEventListener('resize',()=>{clearTimeout(_rz);_rz=setTimeout(()=>{if(DATA)render()},200)});
@@ -188,6 +190,39 @@ function drawLine(list){
     xh.setAttribute('x1',pts[i][0]);xh.setAttribute('x2',pts[i][0]);xh.style.display='';dot.setAttribute('cx',pts[i][0]);dot.setAttribute('cy',pts[i][1]);dot.style.display='';
     showTip(e,`${label(list[i])} · <b>${fmt(vals[i])}</b> כניסות`)};
   hit.onpointermove=move;hit.onpointerdown=move;hit.onpointerleave=()=>{xh.style.display='none';dot.style.display='none';hideTip()};
+}
+
+function drawStack(list){
+  const el=$('#line'),W=Math.max(300,el.clientWidth||640),H=230,L=36,R=8,T=18,B=26;
+  const seg=d=>STACK.map(x=>x[3].reduce((a,k)=>a+(DATA.byDay[d][k]||0),0));
+  const rows=list.map(seg),tot=rows.map(r=>r.reduce((a,b)=>a+b,0));
+  const used=STACK.map((x,i)=>rows.some(r=>r[i]>0));
+  $('#stackLeg').innerHTML=STACK.filter((x,i)=>used[i]).map(x=>`<span style="--c:var(${x[2]})">${x[1]}</span>`).join('')||'';
+  const max=nice(Math.max(1,...tot));
+  const n=list.length,slot=(W-L-R)/n,bw=Math.max(3,Math.min(46,slot*0.7));
+  const cx=i=>W-R-(i+.5)*slot; // מימין לשמאל: הישן מימין
+  const y=v=>T+(1-v/max)*(H-T-B);
+  const step=Math.ceil(n/(W<500?5:8));
+  let bars='';
+  rows.forEach((r,i)=>{
+    let acc=0;const x0=cx(i)-bw/2,top=STACK.map((_,k)=>k).filter(k=>r[k]>0).pop();
+    let g='';
+    r.forEach((v,k)=>{if(!v)return;const y1=y(acc),y2=y(acc+v);acc+=v;
+      const h=Math.max(1,y1-y2-(k===top?0:2)); // 2px רווח בין מקטעים
+      const yt=y1-h;
+      g+=k===top&&h>4?`<path d="M${x0},${y1}V${yt+4}q0,-4 4,-4h${bw-8}q4,0 4,4V${y1}Z" fill="var(${STACK[k][2]})"/>`:`<rect x="${x0}" y="${yt}" width="${bw}" height="${h}" fill="var(${STACK[k][2]})"/>`;
+    });
+    if(tot[i]&&(n<=14||i===0))g+=`<text class="axis" x="${cx(i)}" y="${y(tot[i])-5}" text-anchor="middle" style="font-weight:700">${fmt(tot[i])}</text>`;
+    bars+=`<g data-i="${i}"><rect x="${cx(i)-slot/2}" y="${T}" width="${slot}" height="${H-T-B}" fill="transparent"/>${g}</g>`;
+  });
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="כניסות לפי יום ופלטפורמה">
+    ${[0,max/2,max].map(t=>`<line class="gl" x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}"/><text class="axis" x="${L-6}" y="${y(t)+4}" text-anchor="end">${fmt(t)}</text>`).join('')}
+    ${bars}
+    ${list.map((d,i)=>i%step===0?`<text class="axis" x="${cx(i)}" y="${H-8}" text-anchor="middle">${label(d)}</text>`:'').join('')}
+  </svg>`;
+  el.querySelectorAll('[data-i]').forEach(g=>{const i=+g.dataset.i;
+    const html=()=>`<b>${label(list[i])} · ${fmt(tot[i])} כניסות</b>`+STACK.map((x,k)=>rows[i][k]?`<br><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(${x[2]});margin-inline-end:6px"></span>${x[1]}: ${fmt(rows[i][k])}`:'').join('');
+    g.onpointermove=e=>showTip(e,html());g.onpointerdown=e=>showTip(e,html());g.onpointerleave=hideTip});
 }
 
 function drawSrc(list){
