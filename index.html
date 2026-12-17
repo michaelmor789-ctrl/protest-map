@@ -41,6 +41,7 @@ button{cursor:pointer}
 .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .hp{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.steps{margin:10px 0 4px;padding-inline-start:22px;line-height:1.9;font-size:15px}.steps b{font-weight:800}
 </style>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
 <script defer src="/_vercel/insights/script.js"></script>
@@ -491,11 +492,23 @@ function openExternal(){
   if(IS_IOS)location.href='x-safari-https://'+u;
   else location.href='intent://'+u+'#Intent;scheme=https;package=com.android.chrome;end';
 }
+const IN_IG=/Instagram/i.test(UA),IN_FB=/FBAN|FBAV|FB_IAB/i.test(UA),IN_TT=/musical_ly|Bytedance|TikTok/i.test(UA);
+function extSteps(){
+  const app=IN_IG?'אינסטגרם':IN_FB?'פייסבוק':IN_TT?'טיקטוק':'האפליקציה';
+  const menu=IN_TT?'סמל השיתוף או ⋯':'⋯';
+  return `<ol class="steps"><li>לחצו על <b>${menu}</b> בפינה העליונה של המסך</li><li>בחרו <b>"פתיחה בדפדפן החיצוני"</b> (או "Open in ${IS_IOS?'Safari':'browser'}")</li></ol>
+  <p class="note">אפשר גם להעתיק את הקישור ולהדביק ב${IS_IOS?'ספארי':'כרום'}. ${app} חוסמת גישה למיקום מתוך האפליקציה.</p>`;
+}
+function copyLink(btn){
+  const u='https://protest-map.vercel.app';
+  const done=()=>{btn.textContent='הקישור הועתק ✓'};
+  try{navigator.clipboard.writeText(u).then(done,()=>{prompt('העתיקו את הקישור:',u)})}catch(e){prompt('העתיקו את הקישור:',u)}
+}
 function showInAppHelp(){
-  show(`<h2>לא הצלחנו לאתר את המיקום שלך</h2><p class="sub">נראה שהאתר נפתח בתוך אפליקציה (וואטסאפ, טיקטוק, אינסטגרם, גוגל וכו׳), ושם הגישה למיקום חסומה לעיתים קרובות. פתחו את האתר ב${IS_IOS?'ספארי':'כרום'} ואיתור המיקום יעבוד.</p>
-  <div class="btns"><button class="btn" type="button" id="openExt">פתיחה ב${IS_IOS?'ספארי':'כרום'}</button><button class="btn ghost" type="button" id="manualLoc">סימון על המפה</button></div>
-  <p class="note">אם הכפתור לא עובד: לחצו על ⋯ או על סמל השיתוף למעלה ← "פתיחה בדפדפן".</p>`);
-  $('#openExt').onclick=openExternal;
+  show(`<h2>כדי לאתר מיקום – פתחו בדפדפן</h2><p class="sub">האתר נפתח בתוך אפליקציה, ושם הגישה למיקום חסומה.</p>
+  ${extSteps()}
+  <div class="btns"><button class="btn" type="button" id="copyLink">העתקת קישור</button><button class="btn ghost" type="button" id="manualLoc">סימון על המפה</button></div>`);
+  $('#copyLink').onclick=e=>copyLink(e.currentTarget);
   $('#manualLoc').onclick=()=>{closeModal();startPick('me')};
 }
 function locFail(code,fromBtn){
