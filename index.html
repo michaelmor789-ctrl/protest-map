@@ -690,7 +690,9 @@ async function initCloud(){
     let unsubUser=null;
     auth.onAuthStateChanged(async u=>{
       if(unsubUser){unsubUser();unsubUser=null}
-      if(!u){store.user=null;setAcct();refresh();return}
+      if(!u){store.user=null;store.anonId=null;setAcct();refresh();return}
+      if(u.isAnonymous){store.user=null;store.anonId=u.uid;setAcct();refresh();return}
+      store.anonId=null;
       trackOnce('login');
       const ref=db.collection('users').doc(u.uid);
       try{
@@ -736,7 +738,7 @@ async function apiDelete(id){
 }
 async function apiGoing(p){
   if(!CLOUD){store.going[p.id]=!store.going[p.id];save();return}
-  const g=pRef(p.id).collection('going').doc(store.user.id);
+  const g=pRef(p.id).collection('going').doc(auth.currentUser.uid);
   const on=!(await g.get()).exists,b=db.batch();
   if(on)b.set(g,{at:TS()});else b.delete(g);
   b.update(pRef(p.id),{goingCount:INC(on?1:-1)});
@@ -797,7 +799,11 @@ document.addEventListener('click',async e=>{
   if(a==='nav'){const u=`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;const w=window.open(u,'_blank','noopener');if(!w)toast('קישור ניווט: '+u);return}
   const need={go:'כדי לסמן הגעה צריך להתחבר',confirm:'אישור הפגנות זמין למנהלים בלבד',report:'כדי לדווח צריך להתחבר'}[a];
   if(!need)return;
-  if(!store.user&&(CLOUD||a!=='go'))return showAuth(a==='confirm'?'admin':'user',need);
+  if(a==='go'&&CLOUD&&!auth?.currentUser){
+    b.disabled=true;
+    try{await auth.signInAnonymously()}catch(err){b.disabled=false;return showAuth('user',need)}
+  }
+  if(!store.user&&a!=='go'&&(CLOUD||a!=='go'))return showAuth(a==='confirm'?'admin':'user',need);
   if(a==='confirm'&&!isMgr())return toast(need);
   b.disabled=true;
   try{
