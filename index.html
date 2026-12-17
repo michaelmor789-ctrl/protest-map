@@ -513,6 +513,7 @@ function showInAppHelp(){
 }
 function locFail(code,fromBtn){
   lastLocErr=code;
+  trackOnce('loc_fail');
   if(IN_APP&&code!==-1&&!sessionStorage.getItem('pm.iah')){try{sessionStorage.setItem('pm.iah','1')}catch(e){}if(!me)$('#near').innerHTML='<strong>לא אותר מיקום</strong> · לחצו כאן';return showInAppHelp()}
   if(!me)$('#near').innerHTML='<strong>לא אותר מיקום</strong> · לחצו כאן';
   if(fromBtn)showLocHelp(code);else toast('לא הצלחנו לאתר את המיקום שלך');
@@ -531,7 +532,7 @@ function locate(fromBtn){
   const ok=pos=>{
     const c=pos.coords;
     if(got&&c.accuracy>(window._acc||1e9))return; // לא מחליפים מיקום מדויק במיקום גס
-    window._acc=c.accuracy;got=true;gpsOk=true;
+    window._acc=c.accuracy;got=true;gpsOk=true;trackOnce('loc_ok');
     setMe([c.latitude,c.longitude],'gps');saveLoc();
   };
   const bad=e=>{
@@ -623,6 +624,45 @@ $('#sheet').addEventListener('touchend',e=>{if(ty!=null&&e.changedTouches[0].cli
 const loadScript=src=>new Promise((ok,no)=>{const x=document.createElement('script');x.src=src;x.onload=ok;x.onerror=no;document.head.appendChild(x)});
 const TS=()=>firebase.firestore.FieldValue.serverTimestamp();
 const INC=n=>firebase.firestore.FieldValue.increment(n);
+
+// ---- מדידת תנועה (מונים אנונימיים ב-Firestore, נראים רק למנהל הראשי בעמוד stats.html) ----
+const TRACK=true,_tq=[];
+function trackSrc(){
+  const q=new URLSearchParams(location.search),m={tt:'tiktok',tiktok:'tiktok',ig:'instagram',instagram:'instagram',fb:'facebook',facebook:'facebook',wa:'whatsapp',whatsapp:'whatsapp',tg:'telegram',telegram:'telegram',g:'google',google:'google',x:'twitter',twitter:'twitter'};
+  const s=(q.get('s')||q.get('utm_source')||'').toLowerCase();
+  if(s)return m[s]||'other';
+  if(/Instagram/i.test(UA))return 'instagram';
+  if(/FBAN|FBAV|FB_IAB/i.test(UA))return 'facebook';
+  if(/musical_ly|Bytedance|TikTok/i.test(UA))return 'tiktok';
+  if(/WhatsApp/i.test(UA))return 'whatsapp';
+  if(/Telegram/i.test(UA))return 'telegram';
+  let h='';try{h=new URL(document.referrer).hostname}catch(e){}
+  if(!h||h===location.hostname)return 'direct';
+  if(/google\./.test(h))return 'google';
+  if(/(^|\.)t\.co$|twitter|x\.com/.test(h))return 'twitter';
+  if(/facebook|fb\.com/.test(h))return 'facebook';
+  if(/instagram/.test(h))return 'instagram';
+  if(/tiktok/.test(h))return 'tiktok';
+  if(/whatsapp/.test(h))return 'whatsapp';
+  if(/t\.me|telegram/.test(h))return 'telegram';
+  return 'other';
+}
+function track(...keys){
+  if(!TRACK)return;keys=keys.filter(Boolean).slice(0,6);if(!keys.length)return;
+  if(!fbReady||!db){_tq.push(keys);return}
+  const id=new Date().toISOString().slice(0,10)+'_'+Math.floor(Math.random()*5),u={};
+  keys.forEach(k=>u[k]=INC(1));
+  db.collection('stats').doc(id).set(u,{merge:true}).catch(()=>{});
+}
+function trackOnce(key){try{if(sessionStorage.getItem('pm.t.'+key))return;sessionStorage.setItem('pm.t.'+key,'1')}catch(e){}track(key)}
+function trackVisit(){
+  try{if(sessionStorage.getItem('pm.t.v'))return;sessionStorage.setItem('pm.t.v','1')}catch(e){}
+  let isNew=false;try{isNew=!localStorage.getItem('pm.seen');localStorage.setItem('pm.seen','1')}catch(e){}
+  let hr='00';try{hr=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Asia/Jerusalem'}).format(new Date()).slice(0,2)}catch(e){}
+  const mob=/Mobi|Android|iPhone|iPad/i.test(UA);
+  track('v','src_'+trackSrc(),mob?'dev_m':'dev_d','h'+hr,isNew?'new':null,IN_APP?'inapp':null);
+  while(_tq.length)track(..._tq.shift());
+}
 function fbErr(e){
   const c=e?.code||'';
   if(c.includes('permission-denied'))return 'הפעולה נחסמה. ייתכן שחרגת מהמגבלה (הפגנה חדשה אחת לשעה) או שהפעולה כבר בוצעה';
@@ -644,12 +684,14 @@ async function initCloud(){
     for(const f of ['firebase-app-compat.js','firebase-auth-compat.js','firebase-firestore-compat.js'])await loadScript(base+f);
     firebase.initializeApp(FIREBASE_CONFIG);
     auth=firebase.auth();db=firebase.firestore();fbReady=true;
+    trackVisit();
     auth.useDeviceLanguage();
     auth.getRedirectResult().catch(e=>toast(fbErr(e)));
     let unsubUser=null;
     auth.onAuthStateChanged(async u=>{
       if(unsubUser){unsubUser();unsubUser=null}
       if(!u){store.user=null;setAcct();refresh();return}
+      trackOnce('login');
       const ref=db.collection('users').doc(u.uid);
       try{
         const d=await ref.get();
@@ -698,7 +740,7 @@ async function apiGoing(p){
   const on=!(await g.get()).exists,b=db.batch();
   if(on)b.set(g,{at:TS()});else b.delete(g);
   b.update(pRef(p.id),{goingCount:INC(on?1:-1)});
-  await b.commit();store.going[p.id]=on;save();
+  await b.commit();store.going[p.id]=on;save();if(on)track('going');
 }
 async function apiConfirm(p){
   if(!CLOUD){p.confirms=[...(p.confirms||[]),store.user.id];if(p.confirms.length>=CONFIRMS_NEEDED||isGen())p.verified=true;save();return p.verified}
@@ -860,7 +902,7 @@ async function showAdmin(tab){
   if(tab)adminTab=tab;
   const tabs=[['mine','ההפגנות שלי'],['pending','לאישור'],['requests','בקשות ניהול'],...(isGen()?[['sugg','הצעות'],['team','צוות']]:[])];
   const head=`<h2>${esc(store.user.name)}</h2><p class="sub">${roleBadge()} ${CLOUD?esc(store.user.email):'חשבון הדגמה'}</p>
-    <div class="tabs">${tabs.map(([k,n])=>`<button type="button" class="tab" data-tab="${k}" aria-pressed="${adminTab===k}">${n}</button>`).join('')}</div>`;
+    <div class="tabs">${tabs.map(([k,n])=>`<button type="button" class="tab" data-tab="${k}" aria-pressed="${adminTab===k}">${n}</button>`).join('')}</div>${isSuper()?'<a class="btn ghost" href="stats.html" target="_blank" rel="noopener" style="display:block;text-align:center;margin-top:10px;text-decoration:none">📊 דשבורד תנועה באתר</a>':''}`;
   const foot=`<div class="btns" style="margin-top:14px"><button class="btn ghost" type="button" data-close>סגירה</button><button class="btn ghost" type="button" id="logout">התנתקות</button></div>`;
   let body='';
   if(adminTab==='mine'){
