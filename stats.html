@@ -62,10 +62,10 @@ const $=s=>document.querySelector(s),root=$('#root'),tip=$('#tip');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>(+n||0).toLocaleString('he-IL');
 const pct=(a,b)=>b?Math.round(a/b*100)+'%':'–';
-const SRC=[['direct','ישיר / קישור'],['whatsapp','וואטסאפ'],['tiktok','טיקטוק'],['instagram','אינסטגרם'],['facebook','פייסבוק'],['telegram','טלגרם'],['google','גוגל'],['twitter','X / טוויטר'],['other','אחר']];
+const SRC=[['direct','ישיר / לא ידוע'],['whatsapp','וואטסאפ'],['tiktok','טיקטוק'],['instagram','אינסטגרם'],['facebook','פייסבוק'],['telegram','טלגרם'],['google','גוגל'],['twitter','X / טוויטר'],['other','אחר']];
 let auth,db,RANGE=7,DATA=null;
 // סדר קבוע: הצבע הולך עם הפלטפורמה, לא עם הדירוג
-const STACK=[['facebook','פייסבוק','--s1',['src_facebook']],['instagram','אינסטגרם','--s2',['src_instagram']],['whatsapp','וואטסאפ','--s3',['src_whatsapp']],['google','גוגל','--s4',['src_google']],['tiktok','טיקטוק','--s5',['src_tiktok']],['telegram','טלגרם','--s6',['src_telegram']],['direct','ישיר / קישור','--s7',['src_direct']],['other','אחר','--s8',['src_other','src_twitter']]];
+const STACK=[['facebook','פייסבוק','--s1',['src_facebook']],['instagram','אינסטגרם','--s2',['src_instagram']],['whatsapp','וואטסאפ','--s3',['src_whatsapp']],['google','גוגל','--s4',['src_google']],['tiktok','טיקטוק','--s5',['src_tiktok']],['telegram','טלגרם','--s6',['src_telegram']],['direct','ישיר (כולל וואטסאפ באייפון)','--s7',['src_direct']],['other','אחר','--s8',['src_other','src_twitter']]];
 const load=u=>new Promise((r,j)=>{const s=document.createElement('script');s.src=u;s.onload=r;s.onerror=j;document.head.appendChild(s)});
 const dayStr=d=>d.toISOString().slice(0,10);
 const days=n=>{const out=[];const t=new Date();for(let i=n-1;i>=0;i--){const d=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()-i));out.push(dayStr(d))}return out};
@@ -73,6 +73,7 @@ const label=ds=>{const [y,m,d]=ds.split('-');return `${+d}.${+m}`};
 
 function showTip(e,html){tip.innerHTML=html;tip.style.opacity=1;const x=Math.min(innerWidth-tip.offsetWidth-8,Math.max(8,e.clientX-tip.offsetWidth/2));tip.style.left=x+'px';tip.style.top=(e.clientY-tip.offsetHeight-12)+'px'}
 function hideTip(){tip.style.opacity=0}
+addEventListener('scroll',hideTip,{passive:true});addEventListener('touchstart',e=>{if(!e.target.closest('svg'))hideTip()},{passive:true});
 
 async function init(){
   try{
