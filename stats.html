@@ -51,6 +51,28 @@ th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:start}
 th{color:var(--mute);font-weight:500}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22a55a;margin-inline-end:6px;animation:p 1.6s infinite}
 @keyframes p{50%{opacity:.3}}
+
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 10px;margin-bottom:8px}
+.sub{color:var(--mute);font-size:12.5px;display:flex;align-items:center;gap:4px}
+.k{grid-column:span 2}
+@media(max-width:1000px){.k{grid-column:span 4}}
+@media(max-width:820px){.k{grid-column:span 6}}
+.k .n{font-size:28px}
+.chip{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:99px;margin-inline-start:6px;vertical-align:3px}
+.chip.up{background:light-dark(#e3f6ea,#123522);color:light-dark(#137a3c,#5fd394)}
+.chip.dn{background:light-dark(#fde8e6,#3a1615);color:light-dark(#b3261e,#ff8a80)}
+.spark{margin-top:6px;height:26px}
+.funnel .row{display:grid;grid-template-columns:120px 1fr 70px;gap:8px;align-items:center;margin:8px 0;font-size:14px}
+.funnel .t{height:22px;background:var(--grid);border-radius:4px;overflow:hidden}.funnel .t i{display:block;height:100%;background:var(--bar);border-radius:4px}
+.funnel b{font-variant-numeric:tabular-nums}
+.lb{width:100%}.lb td,.lb th{padding:8px 6px;vertical-align:middle}
+.lb td:first-child{color:var(--mute);width:24px}.lb .badge{margin-top:4px;display:inline-block}
+.lb .gbar{height:8px;background:var(--grid);border-radius:4px;overflow:hidden;min-width:60px}.lb .gbar i{display:block;height:100%;background:var(--bar);border-radius:4px}
+.badge{font-size:11px;padding:1px 6px;border-radius:99px;background:var(--grid);color:var(--mute);white-space:nowrap}
+.badge.ok{background:light-dark(#e3f6ea,#123522);color:light-dark(#137a3c,#5fd394)}
+.badge.warn{background:light-dark(#fff1d6,#3a2a10);color:light-dark(#8a5a00,#f2b84b)}
+.today{font-weight:700;color:var(--red)}
+.tog{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);cursor:pointer}
 </style>
 </head>
 <body>
@@ -63,17 +85,19 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=n=>(+n||0).toLocaleString('he-IL');
 const pct=(a,b)=>b?Math.round(a/b*100)+'%':'–';
 const SRC=[['direct','ישיר / לא ידוע'],['whatsapp','וואטסאפ'],['tiktok','טיקטוק'],['instagram','אינסטגרם'],['facebook','פייסבוק'],['telegram','טלגרם'],['google','גוגל'],['twitter','X / טוויטר'],['other','אחר']];
-let auth,db,RANGE=7,DATA=null;
-// סדר קבוע: הצבע הולך עם הפלטפורמה, לא עם הדירוג
 const STACK=[['facebook','פייסבוק','--s1',['src_facebook']],['instagram','אינסטגרם','--s2',['src_instagram']],['whatsapp','וואטסאפ','--s3',['src_whatsapp']],['google','גוגל','--s4',['src_google']],['tiktok','טיקטוק','--s5',['src_tiktok']],['telegram','טלגרם','--s6',['src_telegram']],['direct','ישיר (כולל וואטסאפ באייפון)','--s7',['src_direct']],['other','אחר','--s8',['src_other','src_twitter']]];
+const OUT=[[35.10,33.09],[35.50,33.10],[35.57,33.28],[35.82,33.33],[35.89,32.95],[35.65,32.70],[35.57,32.64],[35.55,32.40],[35.52,32.10],[35.55,31.75],[35.47,31.50],[35.40,31.25],[35.38,31.00],[35.33,30.80],[35.20,30.40],[35.08,30.00],[34.96,29.55],[34.90,29.49],[34.53,30.45],[34.27,31.22],[34.49,31.60],[34.64,31.80],[34.74,32.03],[34.80,32.20],[34.85,32.45],[34.92,32.80],[35.00,32.83],[35.08,32.92],[35.07,33.00]];
+let auth,db,RANGE=7,DATA=null,AUTO=true,_timer=null,_ago=null;
 const load=u=>new Promise((r,j)=>{const s=document.createElement('script');s.src=u;s.onload=r;s.onerror=j;document.head.appendChild(s)});
 const dayStr=d=>d.toISOString().slice(0,10);
 const days=n=>{const out=[];const t=new Date();for(let i=n-1;i>=0;i--){const d=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()-i));out.push(dayStr(d))}return out};
 const label=ds=>{const [y,m,d]=ds.split('-');return `${+d}.${+m}`};
-
+const ilNow=()=>new Date(Date.now()+2*3600e3);
+const ilToday=()=>ilNow().toISOString().slice(0,10);
+const ilHour=()=>ilNow().getUTCHours();
 function showTip(e,html){tip.innerHTML=html;tip.style.opacity=1;const x=Math.min(innerWidth-tip.offsetWidth-8,Math.max(8,e.clientX-tip.offsetWidth/2));tip.style.left=x+'px';tip.style.top=(e.clientY-tip.offsetHeight-12)+'px'}
 function hideTip(){tip.style.opacity=0}
-addEventListener('scroll',hideTip,{passive:true});addEventListener('touchstart',e=>{if(!e.target.closest('svg'))hideTip()},{passive:true});
+addEventListener('scroll',hideTip,{passive:true});addEventListener('touchstart',e=>{if(!e.target.closest('svg,.lb'))hideTip()},{passive:true});
 
 async function init(){
   try{
@@ -82,82 +106,150 @@ async function init(){
     firebase.initializeApp(FIREBASE_CONFIG);auth=firebase.auth();db=firebase.firestore();
   }catch(e){root.innerHTML='<div class="center"><p>לא הצלחנו להתחבר לשרת</p></div>';return}
   auth.onAuthStateChanged(async u=>{
-    if(!u){root.innerHTML=`<div class="center"><h1>תנועה באתר</h1><p class="note">הדף זמין רק למנהל הראשי</p><p><button class="btn red" id="in">כניסה עם Google</button></p></div>`;
+    if(!u||u.isAnonymous){root.innerHTML=`<div class="center"><h1>תנועה באתר</h1><p class="note">הדף זמין רק למנהל הראשי</p><p><button class="btn red" id="in">כניסה עם Google</button></p></div>`;
       $('#in').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>alert(e.message));return}
     let role='user';try{role=(await db.collection('users').doc(u.uid).get()).data()?.role||'user'}catch(e){}
     if(role!=='super'){root.innerHTML=`<div class="center"><h1>אין הרשאה</h1><p class="note">הדף זמין רק למנהל הראשי.</p><p><button class="btn" id="out">התנתקות</button></p></div>`;$('#out').onclick=()=>auth.signOut();return}
     fetchAll();
   });
 }
-
-async function fetchAll(){
-  root.innerHTML='<div class="center"><p>טוען נתונים…</p></div>';
-  const ds=days(90),FP=firebase.firestore.FieldPath.documentId();
-  const byDay={};ds.forEach(d=>byDay[d]={});
+async function fetchStats(from,to){
+  const FP=firebase.firestore.FieldPath.documentId(),byDay={};
+  const snap=await db.collection('stats').where(FP,'>=',from+'_0').where(FP,'<=',to+'_9').get();
+  snap.forEach(doc=>{const d=doc.id.slice(0,10);const x=doc.data();byDay[d]=byDay[d]||{};for(const k in x)byDay[d][k]=(byDay[d][k]||0)+(+x[k]||0)});
+  return byDay;
+}
+async function fetchLive(){
+  const live={protests:[],users:null,mgrs:null,pending:null};
   try{
-    const snap=await db.collection('stats').where(FP,'>=',ds[0]+'_0').where(FP,'<=',ds[ds.length-1]+'_9').get();
-    snap.forEach(doc=>{const d=doc.id.slice(0,10);if(!byDay[d])return;const x=doc.data();for(const k in x)byDay[d][k]=(byDay[d][k]||0)+(+x[k]||0)});
-  }catch(e){root.innerHTML=`<div class="center"><h1>שגיאה בטעינה</h1><p class="note">${esc(e.message)}</p><p class="note">אם כתוב "permission" – צריך לפרסם ב-Firebase את כללי האבטחה המעודכנים.</p></div>`;return}
-  let live={open:0,going:0,users:null,mgrs:null};
-  try{
-    const today=new Date(Date.now()+2*3600e3).toISOString().slice(0,10);
-    const ps=await db.collection('protests').where('date','>=',today).get();
-    ps.forEach(d=>{live.open++;live.going+=+d.data().goingCount||0});
+    const ps=await db.collection('protests').where('date','>=',ilToday()).get();
+    ps.forEach(d=>{const x=d.data();live.protests.push({id:d.id,title:x.title,place:x.place,date:x.date,time:x.time,going:+x.goingCount||0,reports:+x.reportCount||0,verified:!!x.verified,lat:x.lat,lng:x.lng,org:x.org})});
   }catch(e){}
+  return live;
+}
+async function fetchUsers(){
   try{
     const us=await db.collection('users').where('role','!=','super').get();
-    live.users=us.size+1;live.mgrs=us.docs.filter(d=>['manager','general'].includes(d.data().role)).length+1;
-  }catch(e){}
-  DATA={byDay,live,at:new Date()};render();
+    const a=us.docs.map(d=>d.data());
+    return {users:a.length+1,mgrs:a.filter(x=>['manager','general'].includes(x.role)).length+1,pending:a.filter(x=>x.role==='user'&&x.requested).length};
+  }catch(e){return {}}
 }
+async function fetchAll(){
+  if(!DATA)root.innerHTML='<div class="center"><p>טוען נתונים…</p></div>';
+  const ds=days(180);
+  let byDay;
+  try{byDay=await fetchStats(ds[0],ds[ds.length-1])}
+  catch(e){root.innerHTML=`<div class="center"><h1>שגיאה בטעינה</h1><p class="note">${esc(e.message)}</p><p class="note">אם כתוב "permission" – צריך לפרסם ב-Firebase את כללי האבטחה המעודכנים.</p></div>`;return}
+  ds.forEach(d=>byDay[d]=byDay[d]||{});
+  const [live,us]=await Promise.all([fetchLive(),fetchUsers()]);
+  DATA={byDay,live:{...live,...us},at:new Date()};render();schedule();
+}
+// רענון קל: רק היום + הפגנות (חוסך קריאות)
+async function refreshLight(){
+  if(document.hidden||!DATA)return;
+  try{
+    const t=days(1)[0];const b=await fetchStats(t,t);DATA.byDay[t]=b[t]||{};
+    const live=await fetchLive();DATA.live={...DATA.live,...live};DATA.at=new Date();render();
+  }catch(e){}
+}
+function schedule(){clearInterval(_timer);if(AUTO)_timer=setInterval(refreshLight,120000)}
+setInterval(()=>{const el=$('#ago');if(el&&DATA){const s=Math.round((Date.now()-DATA.at)/1000);el.textContent=s<60?'עכשיו':`לפני ${Math.round(s/60)} דק׳`}},15000);
 
-function sum(list,k){return list.reduce((a,d)=>a+(DATA.byDay[d][k]||0),0)}
+function sum(list,k){return list.reduce((a,d)=>a+((DATA.byDay[d]||{})[k]||0),0)}
+function delta(a,b){if(!b)return '';const d=Math.round((a-b)/b*100);return `<span class="chip ${d>=0?'up':'dn'}">${d>=0?'▲':'▼'} ${Math.abs(d)}%</span>`}
+function spark(vals){
+  const W=160,H=26,m=Math.max(1,...vals),n=vals.length;if(n<2)return '';
+  const x=i=>W-(i/(n-1))*W,y=v=>H-2-(v/m)*(H-4);
+  const p=vals.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('L');
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="M${p}L${x(n-1)},${H}L${x(0)},${H}Z" fill="var(--bar)" opacity=".12"/><path d="M${p}" fill="none" stroke="var(--bar)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function kpi(label,val,sub,ch,sp){return `<div class="card k"><div class="l">${label}</div><div class="n">${val}${ch||''}</div><div class="d">${sub||'&nbsp;'}</div>${sp||''}</div>`}
 
 function render(){
-  const all=days(90),cur=days(RANGE),prev=all.slice(-RANGE*2,-RANGE);
-  const today=all[all.length-1],yest=all[all.length-2];
-  const v=sum(cur,'v'),vp=sum(prev,'v'),neu=sum(cur,'new');
-  const delta=vp&&RANGE<90?Math.round((v-vp)/vp*100):null;
-  const lok=sum(cur,'loc_ok'),lf=sum(cur,'loc_fail');
-  const S=DATA.live;
+  const all=Object.keys(DATA.byDay).sort();
+  const cur=days(RANGE),prev=days(RANGE*2).slice(0,RANGE);
+  const sp=days(Math.max(RANGE,7));
+  const series=k=>sp.map(d=>(DATA.byDay[d]||{})[k]||0);
+  const v=sum(cur,'v'),vp=sum(prev,'v'),neu=sum(cur,'new'),np=sum(prev,'new');
+  const go=sum(cur,'going'),gp=sum(prev,'going'),lok=sum(cur,'loc_ok'),lf=sum(cur,'loc_fail'),ina=sum(cur,'inapp'),lg=sum(cur,'login');
+  const t=days(1)[0],hourNow=ilHour(),thisHour=((DATA.byDay[t]||{})['h'+String(hourNow).padStart(2,'0')])||0;
+  const L=DATA.live,P=(L.protests||[]).slice().sort((a,b)=>b.going-a.going||(a.date+a.time).localeCompare(b.date+b.time));
+  const totalGoing=P.reduce((a,p)=>a+p.going,0),todayP=P.filter(p=>p.date===ilToday());
+  const rng=[[1,'היום'],[7,'7 ימים'],[30,'30 ימים'],[90,'90 ימים']];
   root.innerHTML=`
-  <header><h1>📊 תנועה באתר</h1>
-    <div class="seg" role="group" aria-label="טווח">${[[1,'היום'],[7,'7 ימים'],[30,'30 ימים'],[90,'90 ימים']].map(([n,t])=>`<button data-r="${n}" aria-pressed="${RANGE===n}">${t}</button>`).join('')}</div>
-    <button class="btn" id="re">רענון</button><a class="btn" href="./">למפה</a></header>
+  <header>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h1>📊 תנועה באתר</h1>
+      <div class="seg" role="group" aria-label="טווח">${rng.map(([n,tx])=>`<button data-r="${n}" aria-pressed="${RANGE===n}">${tx}</button>`).join('')}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px">
+      <span class="sub"><span class="live"></span>עודכן <span id="ago">עכשיו</span></span>
+      <label class="tog"><input type="checkbox" id="auto" ${AUTO?'checked':''}> רענון אוטומטי</label>
+      <span style="flex:1"></span>
+      <button class="btn" id="re">רענון</button><button class="btn" id="csv">ייצוא CSV</button><a class="btn" href="./">למפה</a>
+    </div>
+  </header>
   <div class="grid">
-    <div class="card k"><div class="l">כניסות לאתר</div><div class="n">${fmt(v)}</div><div class="d">${delta===null?'&nbsp;':(delta>=0?'▲ ':'▼ ')+Math.abs(delta)+'% לעומת התקופה הקודמת'}</div></div>
-    <div class="card k"><div class="l">היום · אתמול</div><div class="n">${fmt(sum([today],'v'))}</div><div class="d">אתמול: ${fmt(sum([yest],'v'))}</div></div>
-    <div class="card k"><div class="l">מבקרים חדשים</div><div class="n">${pct(neu,v)}</div><div class="d">${fmt(neu)} נכנסו בפעם הראשונה</div></div>
-    <div class="card k"><div class="l">לחיצות "אני מגיע/ה"</div><div class="n">${fmt(sum(cur,'going'))}</div><div class="d">${fmt(sum(cur,'login'))} כניסות עם חשבון</div></div>
+    ${kpi('כניסות לאתר',fmt(v),RANGE===1?`השעה (${String(hourNow).padStart(2,'0')}:00): ${fmt(thisHour)}`:'לעומת התקופה הקודמת',RANGE<90?delta(v,vp):'',spark(series('v')))}
+    ${kpi('מבקרים חדשים',fmt(neu),`${pct(neu,v)} מהכניסות`,RANGE<90?delta(neu,np):'',spark(series('new')))}
+    ${kpi('לחיצות "אני מגיע/ה"',fmt(go),`${pct(go,v)} מהכניסות לחצו`,RANGE<90?delta(go,gp):'',spark(series('going')))}
+    ${kpi('מגיעים להפגנות הפתוחות',fmt(totalGoing),`${fmt(P.length)} הפגנות פתוחות · ${fmt(todayP.length)} היום`,'','')}
+    ${kpi('איתור מיקום הצליח',pct(lok,lok+lf),`${fmt(lok)} הצליחו · ${fmt(lf)} נכשלו`,'','')}
+    ${kpi('מארגנים',L.mgrs==null?'–':fmt(L.mgrs),L.pending?`<b style="color:var(--red)">${fmt(L.pending)} בקשות ממתינות</b>`:`${L.users==null?'':fmt(L.users)+' חשבונות רשומים'}`,'','')}
 
     <div class="card w8"><h2>כניסות לפי יום ופלטפורמה</h2><div class="leg" id="stackLeg" style="margin-bottom:8px"></div><div id="line"></div>
-      <details><summary>טבלה</summary><div style="overflow-x:auto"><table><tr><th>תאריך</th><th>סה״כ</th>${STACK.map(x=>`<th>${x[1]}</th>`).join('')}<th>חדשים</th><th>"מגיע"</th></tr>${cur.slice().reverse().map(d=>{const b=DATA.byDay[d];return`<tr><td>${label(d)}</td><td><b>${fmt(b.v)}</b></td>${STACK.map(x=>`<td>${fmt(x[3].reduce((a,k)=>a+(b[k]||0),0))}</td>`).join('')}<td>${fmt(b.new)}</td><td>${fmt(b.going)}</td></tr>`}).join('')}</table></div></details>
+      <details><summary>טבלה</summary><div style="overflow-x:auto"><table><tr><th>תאריך</th><th>סה״כ</th>${STACK.map(x=>`<th>${x[1]}</th>`).join('')}<th>חדשים</th><th>"מגיע"</th></tr>${cur.slice().reverse().map(d=>{const b=DATA.byDay[d]||{};return`<tr><td>${label(d)}</td><td><b>${fmt(b.v)}</b></td>${STACK.map(x=>`<td>${fmt(x[3].reduce((a,k)=>a+(b[k]||0),0))}</td>`).join('')}<td>${fmt(b.new)}</td><td>${fmt(b.going)}</td></tr>`}).join('')}</table></div></details>
     </div>
-    <div class="card w4"><h2><span class="live"></span>עכשיו באתר</h2>
-      <div class="lv">
-        <div><span>הפגנות פתוחות</span><b>${fmt(S.open)}</b></div>
-        <div><span>סה״כ "מגיעים"</span><b>${fmt(S.going)}</b></div>
-        <div><span>משתמשים רשומים</span><b>${S.users==null?'–':fmt(S.users)}</b></div>
-        <div><span>מנהלים</span><b>${S.mgrs==null?'–':fmt(S.mgrs)}</b></div>
-      </div>
-      <p class="note">עודכן ב-${DATA.at.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})}</p>
-    </div>
+    <div class="card w4"><h2>משפך: מכניסה להגעה</h2><div class="funnel" id="funnel"></div>
+      <p class="note">כמה מהמבקרים התקדמו בכל שלב בטווח שנבחר.</p></div>
 
+    <div class="card w12"><h2>🏆 ההפגנות המובילות – לפי מספר המגיעים</h2><div style="overflow-x:auto" id="lb"></div></div>
+
+    <div class="card w6"><h2>מפת המגיעים</h2><div id="mini"></div><p class="note">גודל העיגול = מספר המגיעים. ההפגנות של היום באדום מלא.</p></div>
     <div class="card w6"><h2>מאיפה הגיעו</h2><div class="bars" id="src"></div>
-      <p class="note">כדי לדעת בדיוק מאיפה הגיעו, שתפו קישור עם קוד מקור בסוף, למשל:<br><bdi dir="ltr" style="display:inline-block;font-weight:700">protest-map.vercel.app/?s=wa</bdi><br>קודים: wa וואטסאפ · tt טיקטוק · ig אינסטגרם · fb פייסבוק · tg טלגרם</p></div>
-    <div class="card w6"><h2>שעות כניסה (שעון ישראל)</h2><div id="hours"></div></div>
-
-    <div class="card w6"><h2>מכשיר</h2>${splitBar([['טלפון',sum(cur,'dev_m'),'var(--bar)'],['מחשב',sum(cur,'dev_d'),'var(--bar2)']])}
-      <h2 style="margin-top:16px">נפתח מתוך אפליקציה</h2>${splitBar([['בתוך אפליקציה',sum(cur,'inapp'),'var(--bar)'],['דפדפן רגיל',Math.max(0,v-sum(cur,'inapp')),'var(--bar2)']])}</div>
-    <div class="card w6"><h2>איתור מיקום</h2>${splitBar([['הצליח',lok,'var(--bar)'],['נכשל',lf,'var(--bar2)']])}
-      <p class="note">נכשל בעיקר כשהאתר נפתח בתוך אינסטגרם / טיקטוק / פייסבוק, או כשהמשתמש חסם גישה.</p></div>
+      <p class="note">כדי לדעת בדיוק מאיפה הגיעו, שתפו קישור עם קוד מקור בסוף, למשל:<br><bdi dir="ltr" style="display:inline-block;font-weight:700">protest-map.vercel.app/?s=wa</bdi><br>קודים: wa וואטסאפ · tt טיקטוק · ig אינסטגרם · fb פייסבוק · tg טלגרם</p>
+      <h2 style="margin-top:16px">מכשיר</h2>${splitBar([['טלפון',sum(cur,'dev_m'),'var(--bar)'],['מחשב',sum(cur,'dev_d'),'var(--bar2)']])}
+      <h2 style="margin-top:16px">נפתח מתוך אפליקציה</h2>${splitBar([['בתוך אפליקציה',ina,'var(--bar)'],['דפדפן רגיל',Math.max(0,v-ina),'var(--bar2)']])}
+    </div>
+    <div class="card w12"><h2>שעות כניסה (שעון ישראל)${RANGE===1?' – היום':''}</h2><div id="hours"></div></div>
   </div>
-  <p class="note">הנתונים נאספים בצורה אנונימית (ספירה בלבד, בלי פרטים אישיים). כל ביקור נספר פעם אחת בכל פתיחה של האתר. התאריכים לפי שעון UTC.</p>`;
+  <p class="note">הנתונים נאספים בצורה אנונימית (ספירה בלבד). כל פתיחה של האתר נספרת פעם אחת. "מגיעים" כולל גם משתמשים בלי הרשמה. תאריכי הגרף לפי UTC.</p>`;
   root.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{RANGE=+b.dataset.r;render()});
-  $('#re').onclick=fetchAll;
-  drawStack(cur);drawSrc(cur);drawHours(cur);
+  $('#re').onclick=fetchAll;$('#csv').onclick=()=>exportCsv(cur);
+  $('#auto').onchange=e=>{AUTO=e.target.checked;schedule()};
+  drawStack(cur);drawSrc(cur);drawHours(cur);drawFunnel([['נכנסו לאתר',v],['איתרו מיקום',lok],['לחצו "מגיע/ה"',go],['נכנסו כמארגנים',lg]]);drawLB(P);drawMini(P);
 }
-
+function drawFunnel(rows){
+  const m=Math.max(1,rows[0][1]);
+  $('#funnel').innerHTML=rows.map(([n,c],i)=>`<div class="row" title="${esc(n)}: ${fmt(c)}"><span>${esc(n)}</span><span class="t"><i style="width:${c/m*100}%;opacity:${1-i*.18}"></i></span><b>${fmt(c)} <small style="color:var(--mute);font-weight:500">${i?pct(c,m):''}</small></b></div>`).join('');
+}
+function drawLB(P){
+  const el=$('#lb');if(!P.length){el.innerHTML='<p class="note">אין הפגנות פתוחות</p>';return}
+  const m=Math.max(1,...P.map(p=>p.going)),today=ilToday();
+  el.innerHTML=`<table class="lb"><tr><th>#</th><th>הפגנה</th><th>מתי</th><th>מגיעים</th></tr>${P.slice(0,15).map((p,i)=>`<tr>
+    <td>${i+1}</td>
+    <td style="min-width:150px"><b>${esc(p.title)}</b><br><small style="color:var(--mute)">${esc(p.place)}${p.org?' · '+esc(p.org):''}</small><br>${p.verified?'<span class="badge ok">מאומתת</span>':'<span class="badge">ממתינה</span>'} ${p.reports?`<span class="badge warn">⚠ ${p.reports} דיווחים</span>`:''}</td>
+    <td style="white-space:nowrap" class="${p.date===today?'today':''}">${p.date===today?'היום':label(p.date)} ${esc(p.time)}</td>
+    <td style="min-width:90px"><b>${fmt(p.going)}</b><div class="gbar"><i style="width:${p.going/m*100}%"></i></div></td></tr>`).join('')}</table>
+    ${P.length>15?`<p class="note">ועוד ${P.length-15} הפגנות</p>`:''}`;
+}
+function drawMini(P){
+  const el=$('#mini'),H=420,LAT0=29.4,LAT1=33.4,K=Math.cos(31.5*Math.PI/180),sc=(H-20)/(LAT1-LAT0),W=Math.max(260,el.clientWidth||400),cx=35.05;
+  const pt=(lo,la)=>[W/2+(lo-cx)*K*sc,10+(LAT1-la)*sc];
+  const poly=OUT.map(([lo,la])=>pt(lo,la).map(v=>v.toFixed(1)).join(',')).join(' ');
+  const m=Math.max(1,...P.map(p=>p.going)),today=ilToday();
+  const dots=P.filter(p=>p.lat&&p.lng).sort((a,b)=>b.going-a.going).map(p=>{const [x,y]=pt(p.lng,p.lat),r=5+16*Math.sqrt(p.going/m);
+    return `<circle cx="${x}" cy="${y}" r="${r}" fill="var(--bar)" fill-opacity="${p.date===today?.75:.25}" stroke="var(--bar)" stroke-width="1.5" data-t="${esc(p.title)}|${esc(p.place)}|${p.going}|${p.date===today?'היום':label(p.date)} ${esc(p.time)}" style="stroke:var(--card);stroke-width:2px"/>`}).join('');
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="מפת המגיעים"><polygon points="${poly}" fill="var(--grid)" stroke="var(--line)" stroke-width="1.5"/>${dots}</svg>`;
+  el.querySelectorAll('[data-t]').forEach(c=>{const [t,pl,g,w]=c.dataset.t.split('|');const h=()=>`<b>${t}</b><br>${pl}<br>${w} · <b>${fmt(g)}</b> מגיעים`;c.onpointermove=e=>showTip(e,h());c.onpointerdown=e=>showTip(e,h());c.onpointerleave=hideTip});
+}
+function exportCsv(list){
+  const keys=['v','new','going','login','loc_ok','loc_fail','inapp','dev_m','dev_d',...SRC.map(s=>'src_'+s[0])];
+  const names={v:'כניסות',new:'חדשים',going:'מגיע',login:'כניסות מארגנים',loc_ok:'מיקום הצליח',loc_fail:'מיקום נכשל',inapp:'בתוך אפליקציה',dev_m:'טלפון',dev_d:'מחשב'};SRC.forEach(s=>names['src_'+s[0]]=s[1]);
+  const rows=[['תאריך',...keys.map(k=>names[k])],...list.map(d=>[d,...keys.map(k=>(DATA.byDay[d]||{})[k]||0)])];
+  const csv='\ufeff'+rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`protest-map-stats-${days(1)[0]}.csv`;a.click();
+}
 let _rz;addEventListener('resize',()=>{clearTimeout(_rz);_rz=setTimeout(()=>{if(DATA)render()},200)});
 function splitBar(parts){
   const t=parts.reduce((a,p)=>a+p[1],0);
@@ -167,31 +259,6 @@ function splitBar(parts){
 }
 
 function nice(m){if(m<=4)return 4;const p=Math.pow(10,Math.floor(Math.log10(m))),f=m/p;return (f<=1?1:f<=2?2:f<=5?5:10)*p}
-
-function drawLine(list){
-  const el=$('#line'),W=Math.max(300,el.clientWidth||640),H=220,L=36,R=8,T=10,B=26;
-  const vals=list.map(d=>DATA.byDay[d].v||0),max=nice(Math.max(1,...vals));
-  if(list.length===1){el.innerHTML=`<p class="note">בחרו טווח של כמה ימים כדי לראות גרף</p>`;return}
-  const x=i=>W-R-(i/(list.length-1))*(W-L-R); // RTL: היום בשמאל? -> מציגים זמן מימין לשמאל
-  const y=v=>T+(1-v/max)*(H-T-B);
-  const pts=vals.map((v,i)=>[x(i),y(v)]);
-  const ticks=[0,max/2,max];
-  const step=Math.ceil(list.length/(W<500?4:7));
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="כניסות לפי יום">
-    ${ticks.map(t=>`<line class="gl" x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}"/><text class="axis" x="${L-6}" y="${y(t)+4}" text-anchor="end">${fmt(t)}</text>`).join('')}
-    <path d="M${pts.map(p=>p.join(',')).join('L')}L${pts[pts.length-1][0]},${y(0)}L${pts[0][0]},${y(0)}Z" fill="var(--bar)" opacity=".12"/>
-    <path d="M${pts.map(p=>p.join(',')).join('L')}" fill="none" stroke="var(--bar)" stroke-width="2" stroke-linejoin="round"/>
-    ${list.map((d,i)=>i%step===0||i===list.length-1?`<text class="axis" x="${x(i)}" y="${H-8}" text-anchor="middle">${label(d)}</text>`:'').join('')}
-    <line id="xh" class="gl" y1="${T}" y2="${H-B}" stroke-dasharray="3 3" style="display:none"/>
-    <circle id="dot" r="4.5" fill="var(--bar)" stroke="var(--card)" stroke-width="2" style="display:none"/>
-    <rect x="${L}" y="0" width="${W-L-R}" height="${H}" fill="transparent" id="hit"/>
-  </svg>`;
-  const svg=el.querySelector('svg'),hit=el.querySelector('#hit'),xh=el.querySelector('#xh'),dot=el.querySelector('#dot');
-  const move=e=>{const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W;let i=Math.round((W-R-px)/(W-L-R)*(list.length-1));i=Math.max(0,Math.min(list.length-1,i));
-    xh.setAttribute('x1',pts[i][0]);xh.setAttribute('x2',pts[i][0]);xh.style.display='';dot.setAttribute('cx',pts[i][0]);dot.setAttribute('cy',pts[i][1]);dot.style.display='';
-    showTip(e,`${label(list[i])} · <b>${fmt(vals[i])}</b> כניסות`)};
-  hit.onpointermove=move;hit.onpointerdown=move;hit.onpointerleave=()=>{xh.style.display='none';dot.style.display='none';hideTip()};
-}
 
 function drawStack(list){
   const el=$('#line'),W=Math.max(300,el.clientWidth||640),H=230,L=36,R=8,T=18,B=26;
