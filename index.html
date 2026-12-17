@@ -302,7 +302,7 @@ const SEED=[
    כל עוד זה null האתר רץ במצב הדגמה: נתונים לדוגמה, נשמרים רק בדפדפן. */
 const FIREBASE_CONFIG={
   apiKey:"AIzaSyCWXgUYO6-G-vHMs22yQeHc7MZdPhyTMVY",
-  authDomain:"protest-map-59f07.firebaseapp.com",
+  authDomain:location.hostname==="protest-map.vercel.app"?"protest-map.vercel.app":"protest-map-59f07.firebaseapp.com",
   projectId:"protest-map-59f07",
   storageBucket:"protest-map-59f07.firebasestorage.app",
   messagingSenderId:"38753746985",
