@@ -806,7 +806,7 @@ document.addEventListener('click',async e=>{
   if(!need)return;
   if((a==='go'||a==='report')&&CLOUD&&!auth?.currentUser){
     b.disabled=true;
-    try{await auth.signInAnonymously()}catch(err){b.disabled=false;return showAuth('user',need)}
+    try{await auth.signInAnonymously()}catch(err){b.disabled=false;console.warn('anon',err);return toast(err&&err.code==='auth/admin-restricted-operation'?'סימון הגעה עוד לא הופעל בשרת (Anonymous) – נסו שוב מאוחר יותר':'לא הצלחנו לסמן הגעה ('+((err&&err.code)||'שגיאה')+')')}
   }
   if(!store.user&&a==='confirm')return showAuth(a==='confirm'?'admin':'user',need);
   if(a==='confirm'&&!isMgr())return toast(need);
