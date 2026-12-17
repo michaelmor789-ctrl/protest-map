@@ -686,6 +686,7 @@ async function initCloud(){
     auth=firebase.auth();db=firebase.firestore();fbReady=true;
     trackVisit();
     auth.useDeviceLanguage();
+    auth.setPersistence(rememberPref()?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION).catch(()=>{});
     auth.getRedirectResult().catch(e=>toast(fbErr(e)));
     let unsubUser=null;
     auth.onAuthStateChanged(async u=>{
@@ -856,6 +857,7 @@ function showAuth(kind='user',why){
   <p class="note">בהתחברות את/ה מסכים/ה ל<a href="legal.html#terms">תנאי השימוש</a> ול<a href="legal.html#privacy">מדיניות הפרטיות</a>.</p>
   <div class="btns" style="margin-top:12px"><button class="btn ghost" type="button" data-close>ביטול</button></div>`);
   panel.querySelectorAll('[data-auth]').forEach(b=>b.onclick=()=>showAuth(b.dataset.auth,why));
+  const remBox=$('#remember');if(remBox)remBox.onchange=()=>{const r=remBox.checked;try{localStorage.setItem('pm.remember',r?'1':'0')}catch(x){}if(fbReady)auth.setPersistence(r?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION).catch(()=>{})};
   $('#gsign').onclick=async()=>{
     const err=$('#err'),rem=$('#remember').checked;
     try{localStorage.setItem('pm.remember',rem?'1':'0');sessionStorage.setItem('pm.sess','1')}catch(x){}
@@ -867,7 +869,6 @@ function showAuth(kind='user',why){
       save();setAcct();refresh();toast('נכנסת להדגמה');return kind==='admin'?showAdmin():showProfile();
     }
     if(!fbReady)return err.textContent='מתחבר לשרת… נסו שוב בעוד רגע';
-    try{await auth.setPersistence(rem?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION)}catch(x){}
     const prov=new firebase.auth.GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
     afterLogin=kind;
     try{await auth.signInWithPopup(prov)}
