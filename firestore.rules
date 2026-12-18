@@ -143,8 +143,13 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/protests/$(pid)/reports/$(uid()))
         && existsAfter(/databases/$(database)/documents/protests/$(pid)/reports/$(uid()));
 
-      // מחיקה: רק המנהל הראשי.
-      allow delete: if isSuper();
+      // הפגנה מרכזית (מופיעה בכניסה לאתר): רק המנהל הראשי.
+      allow update: if isSuper()
+        && onlyChanged(['featured'])
+        && request.resource.data.featured is bool;
+
+      // מחיקה: המנהל הראשי, או המנהל שפתח את ההפגנה.
+      allow delete: if isSuper() || (isMgr() && resource.data.owner == uid());
 
       // מי מגיע: כל משתמש רואה רק את עצמו.
       match /going/{u} {
@@ -159,9 +164,30 @@ service cloud.firestore {
       match /reports/{u} {
         allow read: if isGen();
         allow create: if signedIn() && u == uid()
-          && request.resource.data.keys().hasOnly(['at'])
+          && request.resource.data.keys().hasOnly(['at', 'why'])
+          && request.resource.data.get('why', '') is string
+          && request.resource.data.get('why', '').size() <= 40
           && getAfter(protestPath(pid)).data.reportCount == get(protestPath(pid)).data.reportCount + 1;
       }
+
+      // עדכונים מהשטח: כולם רואים, רק מנהלים מאושרים מפרסמים.
+      match /updates/{x} {
+        allow read: if true;
+        allow create: if isMgr()
+          && request.resource.data.keys().hasOnly(['text', 'type', 'at', 'by'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 2 && request.resource.data.text.size() <= 280
+          && request.resource.data.type in ['info', 'arrest', 'police', 'move', 'end']
+          && request.resource.data.at == request.time
+          && request.resource.data.by == uid();
+        allow delete: if isGen() || (signedIn() && resource.data.by == uid());
+      }
+    }
+
+    // ---------- הגדרות: מוקד וסיוע משפטי ----------
+    match /config/{d} {
+      allow read: if true;
+      allow write: if isSuper();
     }
   
     // ---- סטטיסטיקות תנועה ----
