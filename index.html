@@ -965,7 +965,9 @@ async function showAdmin(tab){
   let body='';
   if(adminTab==='mine'){
     const mine=all().filter(p=>p.owner===store.user.id);
+    const tdy=all().filter(p=>p.owner===store.user?.id&&p.date===ymd(new Date(Date.now()-6*36e5)));
     body=`<button class="btn" type="button" id="newP" style="width:100%">+ פתיחת הפגנה חדשה</button>
+    ${tdy.length?`<div class="box" style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>הארכת ההפגנות שלי של היום (${tdy.length}) עד</span><select id="extT">${['22:30','23:00','23:30','00:00','00:30','01:00'].map(x=>`<option ${x==='23:30'?'selected':''}>${x}</option>`).join('')}</select><button class="btn" type="button" id="extGo">הארכה</button></div>`:''}
     ${mine.length?`<ul class="mine">${mine.map(p=>`<li><span>${esc(p.title)}<br><small style="color:var(--mute)">${esc(when(p))}${p.verified?' · מאומתת':` · ממתינה (${(p.confirms||[]).length}/${CONFIRMS_NEEDED})`}</small></span><button type="button" data-act="page" data-id="${esc(p.id)}">עדכונים</button><button type="button" data-edit="${esc(p.id)}">עריכה</button><button type="button" data-del="${esc(p.id)}">מחיקה</button></li>`).join('')}</ul>`:'<p class="sub" style="margin-top:10px">עוד לא פתחת הפגנות</p>'}`;
   }
   if(adminTab==='reports'){
@@ -986,6 +988,17 @@ async function showAdmin(tab){
   });
   if(adminTab==='mine'||adminTab==='reports'){
     if(adminTab==='mine'){$('#newP').onclick=()=>showForm();
+    const eg=$('#extGo');if(eg)eg.onclick=async()=>{
+      const [hh,mm]=$('#extT').value.split(':').map(Number);let endH=hh+mm/60;if(endH<6)endH+=24;
+      eg.disabled=true;let ok=0;
+      for(const p of all().filter(p=>p.owner===store.user?.id&&p.date===ymd(new Date(Date.now()-6*36e5)))){
+        const [sh,sm]=String(p.time||'20:00').split(':').map(Number);const need=endH-(sh+sm/60);
+        const dur=[1,2,3,4,6].find(x=>x>=need-0.01)||6;
+        if(dur===(+p.dur||2))continue;
+        try{if(CLOUD)await pRef(p.id).update({dur});else p.dur=dur;ok++}catch(e){toast(fbErr(e));break}
+      }
+      toast(ok?`הוארכו ${ok} הפגנות`:'אין מה להאריך');eg.disabled=false;refresh();showAdmin('mine');
+    };
     panel.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>showForm(all().find(p=>p.id===b.dataset.edit)));}
     panel.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
       if(!b.dataset.sure){b.dataset.sure=1;b.textContent='בטוח? לחצו שוב';b.style.background='var(--red)';b.style.color='#fff';return}
