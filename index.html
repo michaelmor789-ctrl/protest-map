@@ -1001,9 +1001,18 @@ async function showAdmin(tab){
     const exists=x=>all().some(p=>p.date===x.date&&(norm(p.title)===norm(x.title)||dist([p.lat,p.lng],[x.lat,x.lng])<300));
     list=list.filter(x=>!done[x.key]&&x.date>=dayOff(0));
     const tb=$('#tabBody');
-    tb.innerHTML=`<p class="sub">הפגנות שנמצאו בחיפוש ברשת. בודקים ולוחצים "פרסום" – ההפגנה עולה תחת החשבון שלך.</p>`+(list.length?`<ul class="mine">${list.map((x,i)=>`<li><span><b>${esc(x.title)}</b><br><small style="color:var(--mute)">${esc(x.place)} · ${esc(x.date.split('-').reverse().join('.'))} ${esc(x.time)} · ${esc(x.org)}</small><br><small>${esc(x.note||'')} · <a href="${esc(x.source)}" target="_blank" rel="noopener">מקור</a></small></span>${exists(x)?'<button type="button" disabled>כבר במפה</button>':`<button type="button" class="ok" data-sp="${i}">פרסום</button>`}<button type="button" data-sk="${i}">דילוג</button></li>`).join('')}</ul>`:'<p class="sub">אין הצעות חדשות</p>');
+    const avail=list.filter(x=>!exists(x));
+    tb.innerHTML=`<p class="sub">הפגנות שנמצאו בחיפוש ברשת. בודקים ולוחצים "פרסום" – ההפגנה עולה תחת החשבון שלך.</p>${avail.length>1?`<button type="button" class="btn" id="spAll" style="width:100%;margin:6px 0 10px">פרסום כל ההצעות (${avail.length})</button>`:''}`+(list.length?`<ul class="mine">${list.map((x,i)=>`<li><span><b>${esc(x.title)}</b><br><small style="color:var(--mute)">${esc(x.place)} · ${esc(x.date.split('-').reverse().join('.'))} ${esc(x.time)} · ${esc(x.org)}</small><br><small>${esc(x.note||'')} · <a href="${esc(x.source)}" target="_blank" rel="noopener">מקור</a></small></span>${exists(x)?'<button type="button" disabled>כבר במפה</button>':`<button type="button" class="ok" data-sp="${i}">פרסום</button>`}<button type="button" data-sk="${i}">דילוג</button></li>`).join('')}</ul>`:'<p class="sub">אין הצעות חדשות</p>');
     const mark=k=>{done[k]=1;try{localStorage.setItem('pm.sugg',JSON.stringify(done))}catch(e){}};
     tb.querySelectorAll('[data-sk]').forEach(b=>b.onclick=()=>{mark(list[+b.dataset.sk].key);showAdmin('sugg')});
+    const spAll=$('#spAll');if(spAll)spAll.onclick=async()=>{
+      if(!spAll.dataset.sure){spAll.dataset.sure=1;spAll.textContent=`לפרסם ${avail.length} הפגנות? לחצו שוב`;return}
+      spAll.disabled=true;let ok=0;
+      for(const x of avail){spAll.textContent=`מפרסם… ${ok}/${avail.length}`;
+        try{await apiSave({title:x.title,cat:x.cat,date:x.date,time:x.time,dur:x.dur,rad:x.rad,place:x.place,desc:x.desc,org:x.org,lat:x.lat,lng:x.lng},true,!isGen());mark(x.key);ok++}
+        catch(e){toast((e?.code||'').includes('permission-denied')?'השרת חסם – צריך לפרסם את הכללים המעודכנים ב-Firebase':fbErr(e));break}}
+      toast(`פורסמו ${ok} הפגנות`);refresh();showAdmin('sugg');
+    };
     tb.querySelectorAll('[data-sp]').forEach(b=>b.onclick=async()=>{
       const x=list[+b.dataset.sp];b.disabled=true;b.textContent='מפרסם…';
       const d={title:x.title,cat:x.cat,date:x.date,time:x.time,dur:x.dur,rad:x.rad,place:x.place,desc:x.desc,org:x.org,lat:x.lat,lng:x.lng};
