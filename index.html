@@ -1020,11 +1020,11 @@ async function showAdmin(tab){
     tb.querySelectorAll('[data-sk]').forEach(b=>b.onclick=()=>{mark(list[+b.dataset.sk].key);showAdmin('sugg')});
     const spAll=$('#spAll');if(spAll)spAll.onclick=async()=>{
       if(!spAll.dataset.sure){spAll.dataset.sure=1;spAll.textContent=`לפרסם ${avail.length} הפגנות? לחצו שוב`;return}
-      spAll.disabled=true;let ok=0;
+      spAll.disabled=true;let ok=0,fail=0,lastErr='';
       for(const x of avail){spAll.textContent=`מפרסם… ${ok}/${avail.length}`;
         try{await apiSave({title:x.title,cat:x.cat,date:x.date,time:x.time,dur:x.dur,rad:x.rad,place:x.place,desc:x.desc,org:x.org,lat:x.lat,lng:x.lng},true,!isGen());mark(x.key);ok++}
-        catch(e){toast((e?.code||'').includes('permission-denied')?'השרת חסם – צריך לפרסם את הכללים המעודכנים ב-Firebase':fbErr(e));break}}
-      toast(`פורסמו ${ok} הפגנות`);refresh();showAdmin('sugg');
+        catch(e){fail++;lastErr=(e?.code||'').includes('permission-denied')?'השרת חסם חלק מההפגנות (בדקו פרטים)':fbErr(e)}}
+      toast(fail?`פורסמו ${ok} · נכשלו ${fail}: ${lastErr}`:`פורסמו ${ok} הפגנות`);refresh();showAdmin('sugg');
     };
     tb.querySelectorAll('[data-sp]').forEach(b=>b.onclick=async()=>{
       const x=list[+b.dataset.sp];b.disabled=true;b.textContent='מפרסם…';
