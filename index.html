@@ -30,7 +30,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#0e1015);--ink:light-dark(#14161b,#eef0f4);--mute:light-dark(#5d626c,#a3a9b5);--card:light-dark(#ffffff,#1a1d25);--line:light-dark(#e3e1db,#2a2e38);--red:#e5322d;--red2:light-dark(#fde8e6,#3a1615);--me:#1769ff;--dock:light-dark(rgba(20,22,27,.92),rgba(30,33,42,.94))}
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#0e1015);--ink:light-dark(#14161b,#eef0f4);--mute:light-dark(#5d626c,#a3a9b5);--card:light-dark(#ffffff,#1a1d25);--line:light-dark(#e3e1db,#2a2e38);--red:#d42720;--redt:light-dark(#c01f19,#ff938c);--red2:light-dark(#fde8e6,#3a1615);--me:#1769ff;--dock:light-dark(rgba(20,22,27,.92),rgba(30,33,42,.94))}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -42,7 +42,9 @@ button{cursor:pointer}
 .hp{position:absolute!important;left:-9999px;width:1px;height:1px;opacity:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .steps{margin:10px 0 4px;padding-inline-start:22px;line-height:1.9;font-size:15px}.steps b{font-weight:800}
+.skipb{position:absolute;top:-80px;inset-inline-start:12px;z-index:2000;border:0;border-radius:12px;min-height:48px;padding:0 18px;background:var(--ink);color:var(--bg);font-weight:700}.skipb:focus{top:12px}
 </style>
+<script src="a11y.js"></script>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
 <script defer src="/_vercel/insights/script.js"></script>
 </head>
@@ -65,7 +67,7 @@ body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;fi
 .brand b{font-size:19px;font-weight:800;line-height:1.1;display:flex;align-items:center;gap:8px}
 .brand b i{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px var(--red2)}
 #near{font-size:14px;color:var(--mute);background:none;border:0;padding:0;text-align:start}
-#near strong{color:var(--red)}
+#near strong{color:var(--redt)}
 .sp{flex:1}
 .round{width:48px;height:48px;border-radius:50%;border:0;background:var(--card);box-shadow:0 6px 24px rgba(0,0,0,.16);display:grid;place-items:center}
 .round svg{width:24px;height:24px}
@@ -81,7 +83,8 @@ body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;fi
   <p><a href="legal.html">הצהרת נגישות, מדיניות פרטיות ותנאי שימוש</a></p>
 </div>
 <div id="app">
-  <div id="map" aria-label="מפת הפגנות"></div>
+  <button class="skipb" id="skipList" type="button">דילוג לרשימת ההפגנות</button>
+  <div id="map"></div>
 
   <div class="top">
     <div class="brand" hidden>
@@ -90,6 +93,7 @@ body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;fi
       <button id="near" type="button">מאתר את המיקום שלך…</button>
     </div>
     <div class="sp"></div>
+    <button class="round" id="a11yBtn" type="button" aria-label="תפריט נגישות" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="4" r="1.6" fill="currentColor"/><path d="M4.5 8.5c5 1.4 10 1.4 15 0M12 9.5v5M12 14.5 8.5 21M12 14.5 15.5 21"/></svg></button>
     <button class="round" id="helpBtn" type="button" aria-label="סיוע משפטי ומוקד מידע" data-help>⚖️</button>
     <button class="round" id="acct" type="button" aria-label="כניסה למארגנים">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
@@ -109,7 +113,7 @@ body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;fi
 .bar{display:flex;gap:8px;background:var(--dock);color:#fff;border-radius:22px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.3);backdrop-filter:blur(10px)}
 .bar label{flex:1;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:15px;padding-inline:12px}
 .bar label svg{width:20px;flex:none;opacity:.7}
-#q{flex:1;border:0;background:none;color:#fff;font-size:16px;height:46px;outline:0}
+#q{flex:1;border:0;background:none;color:#fff;font-size:16px;height:46px;outline:0}.bar label:focus-within{outline:3px solid #fff;outline-offset:1px}
 #q::placeholder{color:rgba(255,255,255,.6)}
 #listBtn{flex:none;height:46px;border:0;border-radius:15px;background:var(--red);color:#fff;font-weight:700;padding-inline:14px;display:flex;align-items:center;gap:8px}
 #listBtn svg{width:20px}
@@ -119,16 +123,16 @@ body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;fi
 #results button{width:100%;text-align:start;border:0;background:none;padding:10px;border-radius:12px;display:grid;gap:2px}
 #results button:hover,#results button:focus-visible{background:var(--red2)}
 #results small{color:var(--mute);font-size:14px}
-#locPill{display:flex;align-items:center;gap:4px;width:max-content;max-width:100%;margin:0 auto 8px;background:var(--card);border-radius:99px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:4px 6px 4px 4px;font-size:14px}#locPill[hidden]{display:none}#locPill button{border:0;background:none;color:var(--ink);font:inherit;padding:6px 10px;cursor:pointer}#locPill #locPillGo{font-weight:700}#locPill #locPillX{color:var(--mute);padding:6px 8px}
+#locPill{display:flex;align-items:center;gap:4px;width:max-content;max-width:100%;margin:0 auto 8px;background:var(--card);border-radius:99px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:4px 6px 4px 4px;font-size:14px}#locPill[hidden]{display:none}#locPill button{border:0;background:none;color:var(--ink);font:inherit;padding:6px 10px;min-height:44px;min-width:44px;cursor:pointer}#locPill #locPillGo{font-weight:700}#locPill #locPillX{color:var(--mute);padding:6px 8px}
 #results .none{padding:12px;color:var(--mute)}
 </style>
   <div class="dock">
     <div id="locPill" hidden><button type="button" id="locPillGo">📍 הפעילו מיקום כדי לראות מה הכי קרוב אליכם</button><button type="button" id="locPillX" aria-label="סגירה">✕</button></div>
-    <ul id="results" role="listbox" aria-label="תוצאות חיפוש"></ul>
+    <ul id="results" aria-label="תוצאות חיפוש"></ul><div id="resN" class="sr-only" role="status"></div>
     <form class="bar" id="searchForm" role="search">
       <label>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-        <input id="q" type="search" placeholder="חיפוש במפת ההפגנות: עיר, נושא או מארגן" autocomplete="off">
+        <input id="q" type="search" aria-label="חיפוש הפגנה לפי עיר, נושא או מארגן" placeholder="חיפוש במפת ההפגנות: עיר, נושא או מארגן" autocomplete="off">
       </label>
       <button id="listBtn" type="button" aria-label="כל ההפגנות הפתוחות">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
@@ -143,15 +147,15 @@ body.sheet-open #app{transform:translateY(14px) scale(.92);border-radius:22px;fi
 body.sheet-open #scrim{opacity:1;pointer-events:auto}
 #sheet{position:fixed;inset-inline:0;bottom:0;top:9vh;z-index:950;background:var(--card);border-radius:24px 24px 0 0;transform:translateY(105%);transition:transform .5s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.3);max-width:860px;margin-inline:auto}
 body.sheet-open #sheet{transform:none}
-.grab{width:44px;height:5px;border-radius:9px;background:var(--line);margin:10px auto 0;border:0;padding:0}
+.grab::after{content:"";position:absolute;inset:-14px -30px}.grab{position:relative;width:44px;height:5px;border-radius:9px;background:var(--line);margin:10px auto 0;border:0;padding:0}
 .sh{padding:8px 18px 0;display:flex;align-items:center;gap:12px}
 .sh h2{margin:0;font-size:22px;font-weight:800;line-height:1.15;flex:1;display:flex;align-items:center;gap:10px}
 .sh h2 .n{font-size:14px;font-weight:700;background:var(--red);color:#fff;border-radius:99px;padding:2px 10px;line-height:1.5}
 .sh h2 small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
-.close{width:40px;height:40px;border-radius:50%;border:0;background:var(--bg);font-size:20px;flex:none}
+.close{width:44px;height:44px;border-radius:50%;border:0;background:var(--bg);font-size:20px;flex:none}
 .chips{display:flex;gap:6px;padding:12px 18px 10px;overflow-x:auto;flex:none;scrollbar-width:none;border-bottom:1px solid var(--line)}
 .chips::-webkit-scrollbar{display:none}
-.chips button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 12px;min-height:36px;font-size:14px;display:flex;align-items:center;gap:6px}
+.chips button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 12px;min-height:44px;font-size:14px;display:flex;align-items:center;gap:6px}
 .chips button i{font-style:normal;font-size:12px;color:var(--mute);background:var(--bg);border-radius:99px;padding:0 7px;min-width:20px;text-align:center}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .chips button[aria-pressed=true] i{background:rgba(255,255,255,.18);color:inherit}
@@ -163,26 +167,26 @@ body.sheet-open #sheet{transform:none}
 .pc h3{margin:0;font-size:18px;line-height:1.25}
 .meta{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--mute);font-size:14px}
 .pc p{margin:0;font-size:15px}
-.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:99px;padding:2px 10px;background:var(--red2);color:var(--red)}
+.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:99px;padding:2px 10px;background:var(--red2);color:var(--redt)}
 .tag.live{background:var(--red);color:#fff}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
-.acts button{border:1px solid var(--line);background:none;border-radius:12px;padding:6px 12px;min-height:40px;font-size:14px}
+.acts button{border:1px solid var(--line);background:none;border-radius:12px;padding:6px 12px;min-height:44px;font-size:14px}
 .acts button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .side{background:var(--bg);border-inline-start:1px solid var(--line);padding:14px 8px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
 .av{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;font-size:18px}
 .side b{font-size:14px;line-height:1.25}
 .side small{font-size:13px;color:var(--mute)}
-.side .ver{color:var(--me);font-weight:700}
+.side .ver{color:light-dark(#1251c9,#9dbfff);font-weight:700}
 .legal{flex:none;margin:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);text-align:center;font-size:13px;color:var(--mute)}
-.legal a{color:inherit;display:inline-block;padding:6px 2px}
+.legal a{color:inherit;display:inline-block;padding:12px 4px}
 .empty{padding:48px 24px;text-align:center;color:var(--mute);display:grid;justify-items:center;gap:10px}
-.empty svg{width:72px;height:72px;color:var(--red);opacity:.85}
+.empty svg{width:72px;height:72px;color:var(--redt);opacity:.85}
 .empty b{font-size:18px;color:var(--ink)}
 .empty p{margin:0;max-width:30ch;font-size:15px}
 .empty .btn{margin-top:6px}
 </style>
 <div id="scrim"></div>
-<section id="sheet" aria-label="כל ההפגנות" aria-hidden="true">
+<section id="sheet" role="dialog" aria-labelledby="sheetTitle" aria-hidden="true" inert>
   <button class="grab" id="grab" type="button" aria-label="סגירה"></button>
   <div class="sh"><h2 id="sheetTitle">הפגנות פתוחות</h2><button class="close" id="closeSheet" type="button" aria-label="סגירה">×</button></div>
   <div class="chips" id="chips"></div>
@@ -205,33 +209,33 @@ body.sheet-open #sheet{transform:none}
 .btn{border:0;border-radius:14px;min-height:48px;padding:0 18px;font-weight:700;background:var(--red);color:#fff}
 .btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}.btns .btn{flex:1}
-.err{color:var(--red);font-size:14px;min-height:1.2em;margin:0}
+.err{color:var(--redt);font-size:14px;min-height:1.2em;margin:0}
 .pick{display:flex;align-items:center;gap:10px;border:1px dashed var(--line);border-radius:12px;padding:10px;font-size:14px}
 .pick span{flex:1;color:var(--mute)}
 .mine{list-style:none;padding:0;margin:8px 0 14px;display:grid;gap:8px}
 .mine li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .mine li span{flex:1;font-size:15px}
-.mine button{border:0;background:var(--bg);border-radius:10px;padding:6px 10px;min-height:40px;font-size:14px}
+.mine button{border:0;background:var(--bg);border-radius:10px;padding:6px 10px;min-height:44px;font-size:14px}
 .note{font-size:13px;color:var(--mute);margin:12px 0 0}
 #pickBar{position:fixed;top:12px;inset-inline:12px;z-index:1100;display:none;background:var(--ink);color:var(--bg);border-radius:16px;padding:10px 14px;align-items:center;gap:10px;max-width:560px;margin-inline:auto}
 body.picking #pickBar{display:flex}
 body.picking #map{cursor:crosshair}
 #pickBar span{flex:1}
-#pickBar button{border:0;border-radius:10px;padding:8px 12px;background:var(--bg);color:var(--ink);min-height:40px}
+#pickBar button{border:0;border-radius:10px;padding:8px 12px;background:var(--bg);color:var(--ink);min-height:44px}
 #helpBtn{pointer-events:auto;font-size:21px}
 #feat{position:absolute;top:70px;inset-inline:12px;z-index:520;max-width:560px;margin-inline:auto;display:flex;align-items:stretch;background:var(--card);border-radius:16px;box-shadow:0 8px 26px rgba(0,0,0,.2);border-inline-start:5px solid var(--red);overflow:hidden}
 #feat[hidden]{display:none}
 #feat .fb{flex:1;border:0;background:none;text-align:start;padding:9px 12px;display:grid;gap:1px;color:var(--ink);font:inherit;cursor:pointer}
 #feat .fb b{font-size:16px;line-height:1.25}#feat .fb small{color:var(--mute);font-size:13px}
-#feat .fx{border:0;background:none;color:var(--mute);padding:0 14px;font-size:16px}
-.fk{font-size:12px;font-weight:800;color:var(--red);letter-spacing:.02em}
+#feat .fx{border:0;background:none;color:var(--mute);padding:0 14px;min-width:44px;font-size:16px}
+.fk{font-size:12px;font-weight:800;color:var(--redt);letter-spacing:.02em}
 .pgacts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 .pgacts .btn{display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:15px;padding:0 10px}
 .pgacts .btn.on{background:var(--ink);color:var(--card)}
 .pgacts .waze{background:#33ccff;color:#06283d}
 .pgd{margin:10px 0 0;font-size:15px;white-space:pre-line}
 .pgmini{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px}
-.pgmini .link{font-size:14px}.pgmini .del{color:var(--red)}
+.pgmini .link{font-size:14px}.pgmini .del{color:var(--redt)}
 .pgh{margin:20px 0 8px;font-size:18px}
 .upd{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .upd li{border:1px solid var(--line);border-radius:12px;padding:9px 11px;background:var(--bg)}
@@ -266,19 +270,19 @@ body.picking #map{cursor:crosshair}
 .geo{font-size:14px;color:var(--mute);margin-top:-6px;min-height:1.2em;line-height:1.6}.geo b{color:var(--ink)}.geo .ok{color:#0a8f5a;font-weight:800}
 .link{border:0;background:none;color:var(--me);padding:0;font-size:14px;text-decoration:underline;min-height:0}
 .addrres{list-style:none;margin:-6px 0 0;padding:0;display:grid;gap:4px}.addrres:empty{display:none}
-.addrres button{width:100%;text-align:start;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px;min-height:40px}
+.addrres button{width:100%;text-align:start;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;font-size:14px;min-height:44px}
 .addrres .msg{font-size:14px;color:var(--mute);padding:4px}
 .pin.pending{background:#8a8f98;border-style:dashed}
 .tag.pend{background:light-dark(#eceef2,#2a2e38);color:var(--mute)}
 .err .btn{display:inline-flex;align-items:center}
 .tabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px}
-.tab{flex:none;border:1px solid var(--line);background:none;border-radius:99px;padding:8px 14px;min-height:40px;font-size:14px}
+.tab{flex:none;border:1px solid var(--line);background:none;border-radius:99px;padding:8px 14px;min-height:44px;font-size:14px}
 .tab[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .box{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg);margin-top:12px;font-size:15px}
 .mine button.ok{background:var(--red);color:#fff}
-.acts button.del{color:var(--red);border-color:var(--red)}
+.acts button.del{color:var(--redt);border-color:var(--red)}
 .when{border:0;padding:0;margin:0;display:grid;gap:8px}.when legend{font-size:14px;font-weight:500;padding:0;margin-bottom:4px}
-.qk{display:flex;flex-wrap:wrap;gap:6px}.qk button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 14px;min-height:40px;font-size:15px}
+.qk{display:flex;flex-wrap:wrap;gap:6px}.qk button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 14px;min-height:44px;font-size:15px}
 .qk button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
 .more{border:1px solid var(--line);border-radius:14px;padding:10px 12px}.more summary{cursor:pointer;font-size:14px;color:var(--mute);min-height:28px}.more[open] summary{margin-bottom:10px}.more label{margin-top:10px}
 .rem{display:flex;align-items:center;gap:10px;font-size:15px;margin-top:14px;cursor:pointer}
@@ -316,7 +320,7 @@ const CONFLICT_KM=10;   // רדיוס שבו אסור שתי הפגנות חופ
 const CONFIRMS_NEEDED=2;// אישורים של מנהלים אחרים כדי שהפגנה תאומת (או אישור אחד של מנהל כללי)
 const DEFAULT_LOC=[32.0853,34.7818];
 const CATS=['מחאה נגד הממשלה','דיור ויוקר המחיה','סביבה','חינוך','בריאות','תחבורה','עבודה ותעסוקה','קהילה ושכונה','אחר'];
-const COLORS=['#e5322d','#1769ff','#0a8f5a','#b35c00','#7a3cff','#c2185b','#00838f'];
+const COLORS=['#d42720','#1558d6','#08754a','#a35300','#7a3cff','#c2185b','#00757f'];
 
 const nowH=new Date().getHours();
 const SEED=[
@@ -460,7 +464,7 @@ function pushData(){
 }
 if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
   const pulse=()=>{
-    if(map.getLayer('p-live')){const k=(performance.now()%1600)/1600;map.setPaintProperty('p-live','circle-radius',10+k*18);map.setPaintProperty('p-live','circle-stroke-opacity',1-k)}
+    if(map.getLayer('p-live')&&!A11Y.get().nm){const k=(performance.now()%1600)/1600;map.setPaintProperty('p-live','circle-radius',10+k*18);map.setPaintProperty('p-live','circle-stroke-opacity',1-k)}
     setTimeout(()=>requestAnimationFrame(pulse),40);
   };pulse();
 }
@@ -881,7 +885,20 @@ var updUnsub=null,pageId=null,pageUpd=[];
 const closeModal=()=>{modal.classList.remove('open');if(updUnsub){updUnsub();updUnsub=null}pageId=null};
 modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(modal.classList.contains('open'))closeModal();else closeSheet()}});
-function show(html){panel.innerHTML=html;modal.classList.add('open');setTimeout(()=>panel.querySelector('input,button')?.focus(),50)}
+// חלון פתוח: מה שמאחוריו לא נגיש למקלדת ולקורא מסך, ובסגירה הפוקוס חוזר לאן שהיה
+let backTo=null,wasOpen=false;
+const syncInert=()=>{const m=modal.classList.contains('open'),sh=document.body.classList.contains('sheet-open'),o=m||sh,a=document.activeElement;
+  if(o&&!wasOpen&&a&&a!==document.body)backTo=a;
+  $('#app').inert=o;$('#sheet').inert=!sh||m;
+  if(!o&&wasOpen&&backTo?.isConnected&&!document.body.classList.contains('picking')){backTo.focus({preventScroll:true});backTo=null}
+  wasOpen=o};
+const io=new MutationObserver(syncInert);io.observe(modal,{attributes:true,attributeFilter:['class']});io.observe(document.body,{attributes:true,attributeFilter:['class']});syncInert();
+$('#a11yBtn').onclick=()=>show(A11Y.html()+'<button type="button" class="btn ghost" id="a11yX" style="width:100%;margin-top:12px">סגירה</button>');
+panel.addEventListener('click',e=>{if(e.target.id==='a11yX')closeModal()});
+$('#skipList').onclick=()=>openSheet();
+new MutationObserver(()=>{const n=$('#results').querySelectorAll('button').length;$('#resN').textContent=$('#results').children.length?(n?`נמצאו ${n} תוצאות`:'לא נמצאו תוצאות'):''}).observe($('#results'),{childList:true});
+map.getCanvas().setAttribute('aria-label','מפה אינטראקטיבית של ההפגנות. כל המידע זמין גם ברשימת ההפגנות.');
+function show(html){panel.innerHTML=html;modal.setAttribute('aria-label',panel.querySelector('h2')?.textContent||'חלון');panel.querySelectorAll('.err').forEach(x=>x.setAttribute('role','alert'));modal.classList.add('open');setTimeout(()=>panel.querySelector('input,button')?.focus(),50)}
 const USER_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
 function setAcct(){const a=$('#acct');if(store.user){a.classList.add('in');a.textContent=initials(store.user.name)}else{a.classList.remove('in');a.innerHTML=USER_ICON}}
 $('#acct').onclick=()=>store.user?(isMgr()?showAdmin():showProfile()):showAuth('user');
@@ -972,7 +989,7 @@ async function showAdmin(tab){
   }
   if(adminTab==='reports'){
     const l=all().filter(p=>(p.reports||0)>0).sort((a,b)=>b.reports-a.reports);
-    body=`<p class="sub">הפגנות שגולשים דיווחו עליהן. מ-3 דיווחים ההפגנה מוסתרת מהציבור אוטומטית.</p>`+(l.length?`<ul class="mine">${l.map(p=>`<li><span><b>${esc(p.title)}</b><br><small style="color:var(--mute)">${esc(p.place)} · ${esc(when(p))} · <b style="color:var(--red)">${p.reports} דיווחים</b>${p.reports>=3?' · מוסתרת':''}</small><br><small data-why="${esc(p.id)}" style="color:var(--mute)"></small></span><button type="button" data-act="page" data-id="${esc(p.id)}">פתיחה</button>${isSuper()?`<button type="button" data-del="${esc(p.id)}">מחיקה</button>`:''}</li>`).join('')}</ul>`:'<p class="sub">אין דיווחים 👍</p>');
+    body=`<p class="sub">הפגנות שגולשים דיווחו עליהן. מ-3 דיווחים ההפגנה מוסתרת מהציבור אוטומטית.</p>`+(l.length?`<ul class="mine">${l.map(p=>`<li><span><b>${esc(p.title)}</b><br><small style="color:var(--mute)">${esc(p.place)} · ${esc(when(p))} · <b style="color:var(--redt)">${p.reports} דיווחים</b>${p.reports>=3?' · מוסתרת':''}</small><br><small data-why="${esc(p.id)}" style="color:var(--mute)"></small></span><button type="button" data-act="page" data-id="${esc(p.id)}">פתיחה</button>${isSuper()?`<button type="button" data-del="${esc(p.id)}">מחיקה</button>`:''}</li>`).join('')}</ul>`:'<p class="sub">אין דיווחים 👍</p>');
   }
   if(adminTab==='pending'){
     const l=open().filter(p=>!p.verified&&p.owner!==store.user.id);
