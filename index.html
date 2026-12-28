@@ -160,6 +160,7 @@ body.sheet-open #sheet{transform:none}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .chips button[aria-pressed=true] i{background:rgba(255,255,255,.18);color:inherit}
 .chips button:disabled{opacity:.45}
+#chips{border-bottom:0;padding-bottom:4px}#cats{padding-top:4px}
 #list{list-style:none;margin:0;padding:12px 14px 30px;overflow:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
 #list>li{flex-shrink:0}
 .pc{display:grid;grid-template-columns:minmax(0,1fr) 108px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card)}
@@ -190,6 +191,7 @@ body.sheet-open #sheet{transform:none}
   <button class="grab" id="grab" type="button" aria-label="סגירה"></button>
   <div class="sh"><h2 id="sheetTitle">הפגנות פתוחות</h2><button class="close" id="closeSheet" type="button" aria-label="סגירה">×</button></div>
   <div class="chips" id="chips"></div>
+  <div class="chips" id="cats" aria-label="סינון לפי נושא"></div>
   <ul id="list"></ul>
   <p class="legal"><a href="legal.html#accessibility">הצהרת נגישות</a> · <a href="legal.html#privacy">פרטיות</a> · <a href="legal.html#terms">תנאי שימוש</a> · <a href="legal.html#contact">יצירת קשר</a></p>
 </section>
@@ -316,6 +318,7 @@ const dayOff=n=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+n)
 const startOf=p=>{const[y,m,d]=p.date.split('-').map(Number);const[h,mi]=p.time.split(':').map(Number);return new Date(y,m-1,d,h,mi)};
 const KEY='protestmap.v1';
 const NEAR_KM=10;
+let cat='all'; // סינון לפי נושא
 const CONFLICT_KM=10;   // רדיוס שבו אסור שתי הפגנות חופפות בזמן
 const CONFIRMS_NEEDED=2;// אישורים של מנהלים אחרים כדי שהפגנה תאומת (או אישור אחד של מנהל כללי)
 const DEFAULT_LOC=[32.0853,34.7818];
@@ -458,7 +461,7 @@ const effRad=p=>Math.round((+p.rad||200)*Math.min(GROW_MAX,1+Math.sqrt(Math.max(
 const pt=(ll,props={})=>({type:'Feature',geometry:{type:'Point',coordinates:[ll[1],ll[0]]},properties:props});
 function pushData(){
   if(!map.getSource('protests'))return;
-  map.getSource('protests').setData({type:'FeatureCollection',features:open().map(p=>pt([p.lat,p.lng],{id:p.id,verified:!!p.verified,mine:!!store.user&&p.owner===store.user.id,live:statusOf(p)==='live',rad:+p.rad||200,erad:effRad(p),going:goingCount(p)}))});
+  map.getSource('protests').setData({type:'FeatureCollection',features:open().filter(p=>cat==='all'||p.cat===cat).map(p=>pt([p.lat,p.lng],{id:p.id,verified:!!p.verified,mine:!!store.user&&p.owner===store.user.id,live:statusOf(p)==='live',rad:+p.rad||200,erad:effRad(p),going:goingCount(p)}))});
   map.getSource('me').setData(me?{type:'FeatureCollection',features:[pt(me)]}:EMPTY);
   map.getSource('draft').setData(tmpOn&&draft?.lat?{type:'FeatureCollection',features:[pt([draft.lat,draft.lng],{rad:+draft.rad||200})]}:EMPTY);
 }
@@ -625,6 +628,7 @@ const FILTERS=[['all','הכל'],['near','קרוב אליי'],['today','היום'
 function listData(){
   const t=q.value.trim().toLowerCase();
   let l=open();
+  if(cat!=='all')l=l.filter(p=>p.cat===cat);
   if(t)l=l.filter(p=>match(p,t));
   if(filter==='near')l=l.filter(p=>km(p)!=null&&km(p)<=NEAR_KM).sort((a,b)=>km(a)-km(b));
   if(filter==='today')l=l.filter(p=>p.date===dayOff(0));
@@ -637,6 +641,8 @@ function renderSheet(){
   const prev=filter;
   const counts={};FILTERS.forEach(([k])=>{filter=k;counts[k]=listData().length});filter=prev;
   $('#chips').innerHTML=FILTERS.map(([k,n])=>`<button type="button" data-filter="${k}" aria-pressed="${filter===k}" ${k==='near'&&!me?'disabled':''}>${n}<i>${counts[k]}</i></button>`).join('');
+  const used=CATS.filter(c=>c===cat||open().some(p=>p.cat===c));
+  $('#cats').innerHTML=[['all','כל הנושאים'],...used.map(c=>[c,c])].map(([k,n])=>`<button type="button" data-cat="${esc(k)}" aria-pressed="${cat===k}">${esc(n)}</button>`).join('');
   const l=listData(),total=counts.all;
   $('#sheetTitle').innerHTML=`<span>הפגנות פתוחות<small>${total?`${total} הפגנות בכל הארץ${counts.live?` · ${counts.live} מתקיימות עכשיו`:''}`:'מתעדכן בזמן אמת'}</small></span>${total?`<span class="n">${total}</span>`:''}`;
   const fname=(FILTERS.find(([k])=>k===filter)||[])[1]||'';
@@ -659,6 +665,7 @@ function openSheet(){renderSheet();document.body.classList.add('sheet-open');$('
 function closeSheet(){document.body.classList.remove('sheet-open');$('#sheet').setAttribute('aria-hidden','true')}
 $('#listBtn').onclick=openSheet;$('#closeSheet').onclick=closeSheet;$('#grab').onclick=closeSheet;$('#scrim').onclick=closeSheet;
 $('#sheet').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(b&&!b.disabled){filter=b.dataset.filter;renderSheet()}});
+$('#sheet').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(b){cat=b.dataset.cat;refresh()}});
 let ty=null;
 $('#sheet').addEventListener('touchstart',e=>{if(e.target.closest('#list')&&$('#list').scrollTop>0)return;ty=e.touches[0].clientY},{passive:true});
 $('#sheet').addEventListener('touchend',e=>{if(ty!=null&&e.changedTouches[0].clientY-ty>90)closeSheet();ty=null});
@@ -835,6 +842,7 @@ document.addEventListener('click',async e=>{
   if(a==='page')return showProtest(id);
   if(!p)return;
   if(a==='share')return shareP(p);
+  if(a==='cal')return calP(p);
   if(a==='del'){
     if(!canDel(p))return;
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='בטוח? לחצו שוב למחיקה';return}
@@ -1237,6 +1245,22 @@ function shareP(p){
   if(navigator.share)return navigator.share({title:p.title,text,url}).catch(()=>{});
   try{navigator.clipboard.writeText(text+'\n'+url).then(()=>toast('הקישור הועתק'),()=>prompt('העתיקו את הקישור:',url))}catch(e){prompt('העתיקו את הקישור:',url)}
 }
+function calP(p){
+  const T=d=>`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+  const s=startOf(p),e=endOf(p),url=pageUrl(p);
+  const details=`${p.desc||''}\nמארגנ/ת: ${p.org}\n${url}`;
+  const g=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(p.title)}&dates=${T(s)}/${T(e)}&ctz=Asia/Jerusalem&location=${encodeURIComponent(p.place)}&details=${encodeURIComponent(details)}`;
+  show(`<h2>הוספה ליומן</h2><p class="sub">${esc(p.title)} · ${esc(when(p))}</p>
+  <div class="btns"><a class="btn" style="display:grid;place-items:center;text-decoration:none" href="${esc(g)}" target="_blank" rel="noopener">יומן Google</a><button class="btn ghost" type="button" id="icsB">יומן הטלפון</button></div>
+  <p class="note">ביומן הטלפון מתווספת תזכורת שעה לפני.</p>
+  <div class="btns" style="margin-top:8px"><button class="btn ghost" type="button" id="calBack">חזרה להפגנה</button></div>`);
+  $('#calBack').onclick=()=>showProtest(p.id);
+  $('#icsB').onclick=()=>{
+    const ic=v=>String(v).replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');
+    const body=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//protest-map//HE','BEGIN:VEVENT',`UID:${p.id}@protest-map`,`DTSTAMP:${new Date().toISOString().replace(/[-:]/g,'').split('.')[0]}Z`,`DTSTART;TZID=Asia/Jerusalem:${T(s)}`,`DTEND;TZID=Asia/Jerusalem:${T(e)}`,`SUMMARY:${ic(p.title)}`,`LOCATION:${ic(p.place)}`,`DESCRIPTION:${ic(details)}`,`URL:${url}`,'BEGIN:VALARM','TRIGGER:-PT1H','ACTION:DISPLAY',`DESCRIPTION:${ic(p.title)}`,'END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'text/calendar'}));a.download='protest.ics';document.body.appendChild(a);a.click();a.remove();
+  };
+}
 function askReason(p){
   return new Promise(res=>{
     const R=['ההפגנה לא אמיתית','הפרטים שגויים (מקום/שעה)','ההפגנה בוטלה','תוכן פוגעני','אחר'];
@@ -1287,6 +1311,7 @@ function renderPage(){
     <a class="btn waze" href="${wazeUrl(p)}" target="_blank" rel="noopener">🚗 נסיעה עם Waze</a>
     <a class="btn ghost" href="${gmapsUrl(p)}" target="_blank" rel="noopener">Google Maps</a>
     <button type="button" class="btn ghost" data-act="share" data-id="${esc(p.id)}">שיתוף</button>
+    <button type="button" class="btn ghost" data-act="cal" data-id="${esc(p.id)}">📅 הוספה ליומן</button>
   </div>
   <div class="pgmini">
     <button type="button" class="link" data-act="fly" data-id="${esc(p.id)}">הצגה במפה</button>
