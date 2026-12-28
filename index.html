@@ -173,6 +173,7 @@ body.sheet-open #sheet{transform:none}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .acts button{border:1px solid var(--line);background:none;border-radius:12px;padding:6px 12px;min-height:44px;font-size:14px}
 .acts button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.acts button.shr{background:#1fa855;color:#fff;border-color:#1fa855;font-weight:700}
 .side{background:var(--bg);border-inline-start:1px solid var(--line);padding:14px 8px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
 .av{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;font-size:18px}
 .side b{font-size:14px;line-height:1.25}
@@ -502,6 +503,7 @@ function actsHtml(p){
   const g=store.going[p.id],r=store.reported[p.id];
   const canConfirm=isMgr()&&!p.verified&&p.owner!==store.user?.id&&!(p.confirms||[]).includes(store.user?.id);
   return`<div class="acts">${canConfirm?`<button type="button" data-act="confirm" data-id="${esc(p.id)}">${isGen()?'אישור כמנהל כללי':'אישור ההפגנה'}</button>`:''}<button type="button" data-act="go" data-id="${esc(p.id)}" class="${g?'on':''}">${g?'✓ מגיע/ה':'אני מגיע/ה'}</button>
+  <button type="button" class="shr" data-act="share" data-id="${esc(p.id)}">📤 שיתוף</button>
   <button type="button" data-act="nav" data-id="${esc(p.id)}">🚗 Waze</button>
   <button type="button" data-act="page" data-id="${esc(p.id)}">פרטים ועדכונים</button></div>`;
 }
@@ -1241,9 +1243,13 @@ async function apiUpdDel(pid,uid_){
   return pRef(pid).collection('updates').doc(uid_).delete();
 }
 function shareP(p){
-  const url=pageUrl(p)+'&s=wa',text=`${p.title} · ${p.place} · ${when(p)}`;
+  const url=pageUrl(p)+'&s=wa';
+  const text=`📢 ${p.title}\n📍 ${p.place}\n🕒 ${when(p)}\n\nכל הפרטים, מי מגיע ועדכונים מהשטח:`;
   if(navigator.share)return navigator.share({title:p.title,text,url}).catch(()=>{});
-  try{navigator.clipboard.writeText(text+'\n'+url).then(()=>toast('הקישור הועתק'),()=>prompt('העתיקו את הקישור:',url))}catch(e){prompt('העתיקו את הקישור:',url)}
+  show(`<h2>שיתוף ההפגנה</h2><p class="sub">${esc(p.title)}</p>
+  <div class="btns"><a class="btn" style="display:grid;place-items:center;text-decoration:none;background:#1fa855" href="https://wa.me/?text=${encodeURIComponent(text+'\n'+url)}" target="_blank" rel="noopener">וואטסאפ</a><button class="btn ghost" type="button" id="copyL">העתקת קישור</button></div>
+  <div class="btns" style="margin-top:8px"><button class="btn ghost" type="button" data-close>סגירה</button></div>`);
+  $('#copyL').onclick=()=>{try{navigator.clipboard.writeText(text+'\n'+url).then(()=>toast('הקישור הועתק'),()=>prompt('העתיקו את הקישור:',url))}catch(e){prompt('העתיקו את הקישור:',url)}};
 }
 function calP(p){
   const T=d=>`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
