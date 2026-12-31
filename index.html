@@ -168,7 +168,7 @@ body.sheet-open #sheet{transform:none}
 .pc h3{margin:0;font-size:18px;line-height:1.25}
 .meta{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--mute);font-size:14px}
 .pc p{margin:0;font-size:15px}
-.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:99px;padding:2px 10px;background:var(--red2);color:var(--redt)}
+.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:99px;padding:2px 10px;background:var(--red2);color:var(--redt)}.tag.feat{background:#fff1c2;color:#6b4a00}
 .tag.live{background:var(--red);color:#fff}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .acts button{border:1px solid var(--line);background:none;border-radius:12px;padding:6px 12px;min-height:44px;font-size:14px}
@@ -444,11 +444,13 @@ function setupLayers(){
   add({id:'p-dot',type:'circle',source:'protests',maxzoom:CLOSE_ZOOM,paint:{'circle-radius':['min',28,['+',9,['*',0.9,['sqrt',['get','going']]]]],'circle-color':COL,'circle-opacity':.35,'circle-stroke-color':COL,'circle-stroke-width':['case',['get','mine'],3,2]}});
   add({id:'p-area',type:'circle',source:'protests',minzoom:CLOSE_ZOOM,paint:{'circle-radius':metersPx(['get','erad']),'circle-color':COL,'circle-opacity':.28,'circle-stroke-color':COL,'circle-stroke-width':['case',['get','mine'],3,2],'circle-pitch-alignment':'map'}});
   add({id:'p-live',type:'circle',source:'protests',filter:['==',['get','live'],true],paint:{'circle-radius':14,'circle-opacity':0,'circle-stroke-color':'#e5322d','circle-stroke-width':3}});
+  add({id:'p-feat',type:'circle',source:'protests',filter:['==',['get','feat'],true],maxzoom:CLOSE_ZOOM,paint:{'circle-radius':['+',6,['min',28,['+',9,['*',0.9,['sqrt',['get','going']]]]]],'circle-opacity':0,'circle-stroke-color':'#f5b301','circle-stroke-width':4}});
+  add({id:'p-feat-area',type:'circle',source:'protests',filter:['==',['get','feat'],true],minzoom:CLOSE_ZOOM,paint:{'circle-radius':metersPx(['get','erad']),'circle-opacity':0,'circle-stroke-color':'#f5b301','circle-stroke-width':5,'circle-pitch-alignment':'map'}});
   add({id:'draft-area',type:'circle',source:'draft',paint:{'circle-radius':metersPx(['get','rad']),'circle-color':'#e5322d','circle-opacity':.22,'circle-stroke-color':'#14161b','circle-stroke-width':2,'circle-pitch-alignment':'map'}});
   add({id:'me-dot',type:'circle',source:'me',paint:{'circle-radius':8,'circle-color':'#1769ff','circle-stroke-color':'#fff','circle-stroke-width':3}});
   if(!layersReady){
     layersReady=true;
-    ['p-dot','p-area','p-live'].forEach(l=>{
+    ['p-dot','p-area','p-live','p-feat','p-feat-area'].forEach(l=>{
       map.on('click',l,e=>{if(document.body.classList.contains('picking'))return;openPopup(e.features[0].properties.id)});
       map.on('mouseenter',l,()=>map.getCanvas().style.cursor='pointer');
       map.on('mouseleave',l,()=>map.getCanvas().style.cursor='');
@@ -462,7 +464,7 @@ const effRad=p=>Math.round((+p.rad||200)*Math.min(GROW_MAX,1+Math.sqrt(Math.max(
 const pt=(ll,props={})=>({type:'Feature',geometry:{type:'Point',coordinates:[ll[1],ll[0]]},properties:props});
 function pushData(){
   if(!map.getSource('protests'))return;
-  map.getSource('protests').setData({type:'FeatureCollection',features:open().filter(p=>cat==='all'||p.cat===cat).map(p=>pt([p.lat,p.lng],{id:p.id,verified:!!p.verified,mine:!!store.user&&p.owner===store.user.id,live:statusOf(p)==='live',rad:+p.rad||200,erad:effRad(p),going:goingCount(p)}))});
+  map.getSource('protests').setData({type:'FeatureCollection',features:open().filter(p=>cat==='all'||p.cat===cat).map(p=>pt([p.lat,p.lng],{id:p.id,verified:!!p.verified,mine:!!store.user&&p.owner===store.user.id,live:statusOf(p)==='live',feat:!!p.featured&&!!p.verified,rad:+p.rad||200,erad:effRad(p),going:goingCount(p)}))});
   map.getSource('me').setData(me?{type:'FeatureCollection',features:[pt(me)]}:EMPTY);
   map.getSource('draft').setData(tmpOn&&draft?.lat?{type:'FeatureCollection',features:[pt([draft.lat,draft.lng],{rad:+draft.rad||200})]}:EMPTY);
 }
@@ -493,7 +495,7 @@ function refreshPopup(id){if(popup&&popupId===id){const p=all().find(x=>x.id===i
 
 function popupHtml(p){
   const st=statusOf(p);
-  return`<span class="tag ${st==='live'?'live':''}">${esc(when(p))}</span>${p.verified?'':` <span class="tag pend">ממתינה לאימות ${(p.confirms||[]).length}/${CONFIRMS_NEEDED}</span>`}
+  return`<span class="tag ${st==='live'?'live':''}">${esc(when(p))}</span>${p.featured&&p.verified?' <span class="tag feat">⭐ הפגנה מרכזית</span>':''}${p.verified?'':` <span class="tag pend">ממתינה לאימות ${(p.confirms||[]).length}/${CONFIRMS_NEEDED}</span>`}
   <h3><button type="button" class="ttl" data-act="page" data-id="${esc(p.id)}">${esc(p.title)}</button></h3>
   <div class="meta"><span>${esc(p.place)}</span>${me?`<span>${esc(kmTxt(p))}</span>`:''}</div>
   <div class="meta"><span>מארגנ/ת: <b>${esc(p.org)}</b></span><span>${goingCount(p)} מגיעים</span><span>רדיוס ${effRad(p)} מ׳${effRad(p)>(+p.rad||200)?' (גדל לפי המגיעים)':''}</span></div>
@@ -653,7 +655,7 @@ function renderSheet(){
     :`<li class="empty">${EMPTY_ICON}<b>עדיין אין הפגנות פתוחות</b><p>ברגע שתיפתח הפגנה היא תופיע כאן ועל המפה, בלי צורך לרענן.</p>${isMgr()?'<button class="btn" type="button" id="emptyNew">+ פתיחת הפגנה</button>':''}</li>`;
   $('#list').innerHTML=l.length?l.map(p=>{const st=statusOf(p);return`<li class="pc">
     <div class="main">
-      <div><span class="tag ${st==='live'?'live':''}">${esc(when(p))}</span>${p.verified?'':` <span class="tag pend">ממתינה לאימות ${(p.confirms||[]).length}/${CONFIRMS_NEEDED}</span>`}</div>
+      <div><span class="tag ${st==='live'?'live':''}">${esc(when(p))}</span>${p.featured&&p.verified?' <span class="tag feat">⭐ הפגנה מרכזית</span>':''}${p.verified?'':` <span class="tag pend">ממתינה לאימות ${(p.confirms||[]).length}/${CONFIRMS_NEEDED}</span>`}</div>
       <h3>${esc(p.title)}</h3>
       <div class="meta"><span>${esc(p.place)}</span>${me?`<span>${esc(kmTxt(p))}</span>`:''}<span>${esc(p.cat)}</span><span>${goingCount(p)} מגיעים</span></div>
       <p>${esc(p.desc)}</p>
@@ -776,14 +778,14 @@ async function apiSave(d,isNew,pending){
   f.dur=+f.dur;f.rad=+f.rad;f.lat=+f.lat;f.lng=+f.lng;
   if(!CLOUD){
     if(!isNew){const i=store.mine.findIndex(p=>p.id===d.id);store.mine[i]={...store.mine[i],...f}}
-    else{store.mine.push({...f,id:'p'+Date.now().toString(36),owner:store.user.id,going:0,verified:!pending,confirms:[],reports:0});(store.user.created=store.user.created||[]).push(Date.now())}
+    else{const id='p'+Date.now().toString(36);store.mine.push({...f,id,owner:store.user.id,going:0,verified:!pending,confirms:[],reports:0});(store.user.created=store.user.created||[]).push(Date.now());save();return id}
     save();return;
   }
   if(!isNew)return pRef(d.id).update(f);
   const ref=db.collection('protests').doc(),b=db.batch();
   b.set(ref,{...f,owner:store.user.id,verified:!pending,confirms:[],goingCount:0,reportCount:0,createdAt:TS()});
   b.update(db.collection('users').doc(store.user.id),{lastCreate:TS()});
-  return b.commit();
+  return b.commit().then(()=>ref.id);
 }
 async function apiDelete(id){
   if(!CLOUD){store.mine=store.mine.filter(p=>p.id!==id);save();return}
@@ -1038,25 +1040,26 @@ async function showAdmin(tab){
     try{list=await (await fetch('suggested.json?'+Date.now())).json()}catch(e){$('#tabBody').innerHTML='<p class="err">לא הצלחנו לטעון את ההצעות</p>';return}
     if(adminTab!=='sugg')return;
     let done={};try{done=JSON.parse(localStorage.getItem('pm.sugg')||'{}')}catch(e){}
+    const featNew=async(id,x)=>{if(id&&x.featured===true&&isSuper())try{await apiFeature({id},true)}catch(e){}};
     const exists=x=>all().some(p=>p.date===x.date&&(norm(p.title)===norm(x.title)||dist([p.lat,p.lng],[x.lat,x.lng])<300));
     list=list.filter(x=>!done[x.key]&&x.date>=dayOff(0));
     const tb=$('#tabBody');
     const avail=list.filter(x=>!exists(x));
-    tb.innerHTML=`<p class="sub">הפגנות שנמצאו בחיפוש ברשת. בודקים ולוחצים "פרסום" – ההפגנה עולה תחת החשבון שלך.</p>${avail.length>1?`<button type="button" class="btn" id="spAll" style="width:100%;margin:6px 0 10px">פרסום כל ההצעות (${avail.length})</button>`:''}`+(list.length?`<ul class="mine">${list.map((x,i)=>`<li><span><b>${esc(x.title)}</b><br><small style="color:var(--mute)">${esc(x.place)} · ${esc(x.date.split('-').reverse().join('.'))} ${esc(x.time)} · ${esc(x.org)}</small><br><small>${esc(x.note||'')} · <a href="${esc(x.source)}" target="_blank" rel="noopener">מקור</a></small></span>${exists(x)?'<button type="button" disabled>כבר במפה</button>':`<button type="button" class="ok" data-sp="${i}">פרסום</button>`}<button type="button" data-sk="${i}">דילוג</button></li>`).join('')}</ul>`:'<p class="sub">אין הצעות חדשות</p>');
+    tb.innerHTML=`<p class="sub">הפגנות שנמצאו בחיפוש ברשת. בודקים ולוחצים "פרסום" – ההפגנה עולה תחת החשבון שלך.</p>${avail.length>1?`<button type="button" class="btn" id="spAll" style="width:100%;margin:6px 0 10px">פרסום כל ההצעות (${avail.length})</button>`:''}`+(list.length?`<ul class="mine">${list.map((x,i)=>`<li><span><b>${x.featured===true?'⭐ ':''}${esc(x.title)}</b><br><small style="color:var(--mute)">${esc(x.place)} · ${esc(x.date.split('-').reverse().join('.'))} ${esc(x.time)} · ${esc(x.org)}</small><br><small>${esc(x.note||'')} · <a href="${esc(x.source)}" target="_blank" rel="noopener">מקור</a></small></span>${exists(x)?'<button type="button" disabled>כבר במפה</button>':`<button type="button" class="ok" data-sp="${i}">פרסום</button>`}<button type="button" data-sk="${i}">דילוג</button></li>`).join('')}</ul>`:'<p class="sub">אין הצעות חדשות</p>');
     const mark=k=>{done[k]=1;try{localStorage.setItem('pm.sugg',JSON.stringify(done))}catch(e){}};
     tb.querySelectorAll('[data-sk]').forEach(b=>b.onclick=()=>{mark(list[+b.dataset.sk].key);showAdmin('sugg')});
     const spAll=$('#spAll');if(spAll)spAll.onclick=async()=>{
       if(!spAll.dataset.sure){spAll.dataset.sure=1;spAll.textContent=`לפרסם ${avail.length} הפגנות? לחצו שוב`;return}
       spAll.disabled=true;let ok=0,fail=0,lastErr='';
       for(const x of avail){spAll.textContent=`מפרסם… ${ok}/${avail.length}`;
-        try{await apiSave({title:x.title,cat:x.cat,date:x.date,time:x.time,dur:x.dur,rad:x.rad,place:x.place,desc:x.desc,org:x.org,lat:x.lat,lng:x.lng},true,!isGen());mark(x.key);ok++}
+        try{const id=await apiSave({title:x.title,cat:x.cat,date:x.date,time:x.time,dur:x.dur,rad:x.rad,place:x.place,desc:x.desc,org:x.org,lat:x.lat,lng:x.lng},true,!isGen());await featNew(id,x);mark(x.key);ok++}
         catch(e){fail++;lastErr=(e?.code||'').includes('permission-denied')?'השרת חסם חלק מההפגנות (בדקו פרטים)':fbErr(e)}}
       toast(fail?`פורסמו ${ok} · נכשלו ${fail}: ${lastErr}`:`פורסמו ${ok} הפגנות`);refresh();showAdmin('sugg');
     };
     tb.querySelectorAll('[data-sp]').forEach(b=>b.onclick=async()=>{
       const x=list[+b.dataset.sp];b.disabled=true;b.textContent='מפרסם…';
       const d={title:x.title,cat:x.cat,date:x.date,time:x.time,dur:x.dur,rad:x.rad,place:x.place,desc:x.desc,org:x.org,lat:x.lat,lng:x.lng};
-      try{await apiSave(d,true,!isGen());mark(x.key);toast('פורסם במפה');refresh()}
+      try{const id=await apiSave(d,true,!isGen());await featNew(id,x);mark(x.key);toast(x.featured===true&&isSuper()?'פורסם במפה ונקבע כהפגנה מרכזית ⭐':'פורסם במפה');refresh()}
       catch(e){b.disabled=false;b.textContent='פרסום';return toast((e?.code||'').includes('permission-denied')?'השרת חסם – צריך לפרסם את הכללים המעודכנים ב-Firebase':fbErr(e))}
       showAdmin('sugg');
     });
@@ -1231,7 +1234,7 @@ const gmapsUrl=p=>`https://www.google.com/maps/dir/?api=1&destination=${p.lat},$
 const pageUrl=p=>`https://protest-map.vercel.app/?p=${encodeURIComponent(p.id)}`;
 const agoTxt=ms=>{const m=Math.round((Date.now()-ms)/6e4);return m<1?'עכשיו':m<60?`לפני ${m} דק׳`:m<1440?`לפני ${Math.round(m/60)} שע׳`:new Date(ms).toLocaleDateString('he-IL')};
 async function apiFeature(p,on){
-  if(!CLOUD){p.featured=on;return}
+  if(!CLOUD){p.featured=on;const m=(store.mine||[]).find(q=>q.id===p.id);if(m)m.featured=on;save();return}
   return pRef(p.id).update({featured:on});
 }
 async function apiUpdate(id,type,text){
