@@ -355,7 +355,7 @@ const FIREBASE_CONFIG={
 };
 /* ================================================================================================ */
 const CLOUD=!!FIREBASE_CONFIG;
-let fbReady=false,auth=null,db=null,cloudList=[];
+let fbReady=false,auth=null,db=null,cloudList=[],rawList=[],fixes=[];
 
 SEED.push({id:'s14',title:'מחאת הורים על הסעות לבתי ספר',cat:'חינוך',lat:32.1663,lng:34.8436,place:'כיכר העירייה, הרצליה',date:dayOff(3),time:'17:00',org:'הורים הרצליה',desc:'עצרת מול העירייה. ממתינה לאישור מנהלים.',going:0,owner:'d3',verified:false,reports:0,dur:2,confirms:[],rad:200});
 const DEMO_USERS=[
@@ -726,12 +726,35 @@ function fbErr(e){
 }
 /* גיבוי מקומי: אם Firebase לא זמין (למשל נגמרה המכסה היומית) מציגים את ההפגנות האחרונות שנשמרו במכשיר */
 const CACHE_KEY='pm.cache.v1';
-function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),list:cloudList.map(p=>{const{createdAt,...r}=p;return r})}))}catch(e){}}
-function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY));if(c&&c.list&&Date.now()-c.t<3*864e5){cloudList=c.list;refresh();return true}}catch(e){}return false}
+/* תיקונים להפגנות שכבר פורסמו (fixes.json): חלים רק כל עוד הערך המקורי לא שונה ידנית, ולא נוגעים בשום שדה אחר */
+const FIX_KEYS={title:'string',place:'string',desc:'string',org:'string',time:'string',date:'string',dur:'number',rad:'number',lat:'number',lng:'number'};
+function applyFixes(list){
+  if(!fixes.length)return list;
+  return list.map(p=>{
+    for(const f of fixes){
+      if(!f||f.date!==p.date||norm(f.title)!==norm(p.title))continue;
+      if(f.hide===true)return null;
+      const q={...p};
+      for(const k in f.set||{})if(FIX_KEYS[k]===typeof f.set[k]&&f.was&&f.was[k]===p[k])q[k]=f.set[k];
+      return q;
+    }
+    return p;
+  }).filter(Boolean);
+}
+function setCloud(list){rawList=list;cloudList=applyFixes(list)}
+async function loadFixes(){
+  try{const r=await fetch('fixes.json?'+Date.now());if(!r.ok)return;const j=await r.json();
+    if(!Array.isArray(j)||JSON.stringify(j)===JSON.stringify(fixes))return;
+    fixes=j;setCloud(rawList);refresh();
+  }catch(e){}
+}
+function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),list:rawList.map(p=>{const{createdAt,...r}=p;return r})}))}catch(e){}}
+function loadCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY));if(c&&c.list&&Date.now()-c.t<3*864e5){setCloud(c.list);refresh();return true}}catch(e){}return false}
 function initCloudRetry(){if(!db)return;db.collection('protests').where('date','>=',dayOff(-1)).get().then(snap=>{
-  cloudList=snap.docs.map(d=>{const x=d.data();return{...x,id:d.id,going:x.goingCount||0,reports:x.reportCount||0,confirms:x.confirms||[]}});saveCache();refresh();
+  setCloud(snap.docs.map(d=>{const x=d.data();return{...x,id:d.id,going:x.goingCount||0,reports:x.reportCount||0,confirms:x.confirms||[]}}));saveCache();refresh();
 }).catch(()=>setTimeout(initCloudRetry,10*60*1000))}
 async function initCloud(){
+  loadFixes();setInterval(()=>{if(!document.hidden)loadFixes()},5*60*1000);
   loadCache();
   try{
     const base='https://www.gstatic.com/firebasejs/10.12.2/';
@@ -763,7 +786,7 @@ async function initCloud(){
       });
     });
     db.collection('protests').where('date','>=',dayOff(-1)).onSnapshot(snap=>{
-      cloudList=snap.docs.map(d=>{const x=d.data();return{...x,id:d.id,going:x.goingCount||0,reports:x.reportCount||0,confirms:x.confirms||[]}});
+      setCloud(snap.docs.map(d=>{const x=d.data();return{...x,id:d.id,going:x.goingCount||0,reports:x.reportCount||0,confirms:x.confirms||[]}}));
       saveCache();refresh();refreshPopup(popupId);
     },e=>{
       console.warn('protests listener failed',e);
